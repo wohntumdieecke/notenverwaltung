@@ -355,7 +355,7 @@ function downloadFile(name, text, type){
    mb.lessons.<gid>  gespeicherte Stunden, grades.<gid>  mündliche Noten */
 const state = { cfg:null, classes:{}, groups:{}, plans:{}, legacy:[], lessons:{}, grades:{},
   cur:null, auto:true, lastKey:undefined, pendingAuto:null, view:"today", step:0, maxStep:0, ttWeek:"A",
-  undo:[], expanded:null, sort:{key:"name",dir:1}, from:"", to:"", pendingDel:null, ready:false, notice:null, studDlg:null, planPast:false, ttVer:null, examEdit:null, bags:{}, sc:null, chk:null };
+  undo:[], expanded:null, sort:{key:"name",dir:1}, from:"", to:"", pendingDel:null, ready:false, notice:null, studDlg:null, ny:null, planPast:false, ttVer:null, examEdit:null, bags:{}, sc:null, chk:null };
 
 function defaultSlots(){
   return [["08:00","08:45"],["08:50","09:35"],["09:55","10:40"],["10:45","11:30"],["11:45","12:30"],["12:35","13:20"],["13:30","14:15"],["14:15","15:00"]]
@@ -593,6 +593,8 @@ function render(){
   renderHeader();
   const app=$("#app");
   if(state.view==="setup") return renderSetup(app);
+  if(state.view==="newyear") return renderNewYear(app);
+  if(state.view==="archive") return renderArchive(app);
   if(state.view!=="today" && state.view!=="exams" && !state.cur){
     app.innerHTML=`<div class="empty-state"><h2>Keine Lerngruppe gewählt</h2><p class="hint">Wähle oben eine Lerngruppe oder öffne eine Stunde unter „Heute“.</p><button class="btn primary" data-act="goToday">Zu „Heute“</button></div>`;
   } else ({today:renderToday, lesson:renderLesson, plan:renderPlan, edit:renderEdit, stats:renderStats, grades:renderGrades, exams:renderExams})[state.view](app);
@@ -603,7 +605,7 @@ function renderHeader(){
   document.body.classList.toggle("setup", state.view==="setup" && !state.cfg.setupDone);
   const map=TABS;
   Object.entries(map).forEach(([v,id])=>$("#"+id).setAttribute("aria-pressed", String(state.view===v)));
-  $("#setBtn").setAttribute("aria-pressed", String(state.view==="setup"));
+  $("#setBtn").setAttribute("aria-pressed", String(["setup","newyear","archive"].includes(state.view)));
   const gs=activeGroups(), sel=$("#grpSel"), cur=state.cur;
   sel.innerHTML=(cur?"":`<option value="" selected>Lerngruppe wählen</option>`) + gs.map(g=>`<option value="${g.id}" ${cur?.gid===g.id?"selected":""}>${esc(glabel(g.id))}</option>`).join("");
   sel.disabled=!gs.length;
@@ -936,13 +938,106 @@ function renderExams(app){
     ${past.length?`<section class="card"><h2>Vergangen (${past.length})</h2><div class="list">${past.map(card).join("")}</div></section>`:""}`;
 }
 
+/* ---------- Schuljahreswechsel & Archiv ---------- */
+const META_KEYS=["archives","mb.lastBackup","mb.dirty"];
+const archives = () => (LS.data.archives ||= []);
+function yearSnapshot(){ flushCore(); const d={}; for(const k in LS.data) if(!META_KEYS.includes(k)) d[k]=JSON.parse(JSON.stringify(LS.data[k])); return d; }
+function replaceYear(data){
+  for(const k of Object.keys(LS.data)) if(!META_KEYS.includes(k)) delete LS.data[k];
+  Object.assign(LS.data, JSON.parse(JSON.stringify(data))); LS.data["mb.dirty"]=true; scheduleSeal();
+  loadState(); Object.assign(state, {cur:null, lastKey:undefined, pendingAuto:null, undo:[], ttVer:null, examEdit:null, pendingDel:null, notice:null, sc:null, chk:null, from:"", to:""});
+}
+function archiveCurrent(){
+  const c=state.cfg; if(!c?.setupDone && !Object.keys(state.classes).length) return;
+  archives().push({id:uid8("y"), name:c.name, start:c.start, end:c.end, archived:new Date().toISOString(), data:yearSnapshot()});
+}
+function nextClassName(n){
+  const t=String(n).trim(); let m=t.match(/^(\d+)(.*)$/); if(m) return (+m[1]+1)+m[2];
+  const map={EF:"Q1",E:"Q1",E1:"Q1",E2:"Q1",Q1:"Q2",J1:"J2",K1:"K2"};
+  m=t.match(/^(EF|E1|E2|E|Q1|J1|K1)\b(.*)$/i); return m ? map[m[1].toUpperCase()]+m[2] : t;
+}
+const leavingClass = n => /^\s*(Q2|Q4|J2|K2|13)\b/i.test(n||"");
+const shiftYear = ds => ds ? (+ds.slice(0,4)+1)+ds.slice(4) : "";
+function vaultKB(){ try{ return Math.round((localStorage.getItem(VKEY)||"").length/1024); }catch(e){ return 0; } }
+
+function renderNewYear(app){
+  const c=state.cfg, y=+c.start.slice(0,4)+1;
+  const ny=state.ny ||= {name:`${y}/${String(y+1).slice(2)}`, start:shiftYear(c.start), half:shiftYear(c.half), end:shiftYear(c.end), subj:true, slots:true, ab:!!c.ab.on, groups:true, seats:false,
+    cls:Object.fromEntries(Object.values(state.classes).map(k=>{ const nn=nextClassName(k.name); return [k.id,{keep:!leavingClass(k.name), name:nn, ob:guessOb(nn)||!!k.ob}]; }))};
+  const cls=Object.values(state.classes).sort((a,b)=>byName(a.name,b.name)), cb=(k,l)=>`<label class="check" style="align-items:center;font-size:15px;color:var(--ink)"><input type="checkbox" data-nyc="${k}" ${ny[k]?"checked":""}> ${l}</label>`;
+  app.innerHTML=`
+    <section class="panel">
+      <div class="row"><div class="h1">Neues Schuljahr beginnen</div><div class="spacer"></div><button class="btn" data-act="nyCancel">Abbrechen</button></div>
+      <p class="hint">Das aktuelle Schuljahr <b>${esc(c.name)}</b> wird mit allen Stunden, Noten, Planungen und Arbeiten <b>vollständig archiviert</b>. Unter „Schuljahr → Archiv“ kannst du jederzeit dorthin zurückwechseln. Erstelle vorher zur Sicherheit eine Sicherungsdatei.</p>
+      <div class="row"><label class="field">Bezeichnung<input data-ny="name" value="${esc(ny.name)}" style="width:140px"></label>
+        <label class="field">Erster Schultag<input type="date" data-ny="start" value="${ny.start}"></label>
+        <label class="field">Beginn 2. Halbjahr<input type="date" data-ny="half" value="${ny.half}"></label>
+        <label class="field">Letzter Schultag<input type="date" data-ny="end" value="${ny.end}"></label></div>
+      <hr class="sep"><b>Übernehmen</b>
+      <div class="list">${cb("subj","Fächer (mit Farben)")}${cb("slots","Zeitfenster (Stundenzeiten)")}${cb("ab","A/B-Wochen")}${cb("groups","Zuordnung Klassen ↔ Fächer")}${cb("seats","Sitzpläne (Sitzordnung ohne Raumänderungen)")}</div>
+      <p class="hint">Neu eingetragen werden müssen: Ferien und Stundenplan. Feiertage kommen wieder automatisch über das Bundesland (${esc(LANDS[c.land]||"–")}).</p>
+      <hr class="sep"><b>Klassen mit Schülerlisten</b>
+      <div class="list">${cls.map(k=>{ const o=ny.cls[k.id]; return `<div class="li"><label class="check" style="align-items:center;min-width:150px;color:var(--ink);font-size:15px"><input type="checkbox" data-nycls="${k.id}" data-f="keep" ${o.keep?"checked":""}> <b>${esc(k.name)}</b></label>
+        <span class="hint">wird zu</span><input data-nycls="${k.id}" data-f="name" value="${esc(o.name)}" style="width:140px" ${o.keep?"":"disabled"}>
+        <label class="check" style="align-items:center"><input type="checkbox" data-nycls="${k.id}" data-f="ob" ${o.ob?"checked":""} ${o.keep?"":"disabled"}> Oberstufe (Punkte)</label>
+        <span class="hint">${Object.keys(k.students).length} Schüler</span></div>`; }).join("")||`<p class="hint">Keine Klassen vorhanden.</p>`}</div>
+      <p class="hint">Abschlussklassen (z. B. Q2, 13) sind abgewählt. Neue Klassen legst du danach in der Einrichtung an. Schülerlisten kannst du dort unter „Schüler“ anpassen.</p>
+      <p class="err" id="nyErr"></p>
+      <div class="actions"><button class="btn" data-act="backupNow">Erst Sicherung erstellen</button><span class="spacer"></span>
+        <button class="btn primary" data-act="nyGo">${state.pendingDel==="ny"?"Wirklich jetzt wechseln?":"Neues Schuljahr beginnen"}</button></div>
+    </section>`;
+}
+function startNewYear(){
+  const ny=state.ny, c=state.cfg, err=m=>{ $("#nyErr").textContent=m; };
+  if(!ny.start||!ny.end||ny.start>=ny.end) return err("Bitte ersten und letzten Schultag prüfen.");
+  if(ny.half && (ny.half<=ny.start||ny.half>=ny.end)) return err("Der Beginn des 2. Halbjahres muss im Schuljahr liegen.");
+  if(state.pendingDel!=="ny"){ state.pendingDel="ny"; render(); return; }
+  archiveCurrent();
+  const cfg=defaultCfg(); Object.assign(cfg, {name:ny.name.trim()||cfg.name, start:ny.start, half:ny.half, end:ny.end, land:c.land});
+  if(ny.subj) cfg.subjects=JSON.parse(JSON.stringify(c.subjects));
+  if(ny.slots) cfg.slots=JSON.parse(JSON.stringify(c.slots));
+  cfg.ab={...c.ab, on:!!ny.ab, ref:mondayOf(ny.start)};
+  const classes={}; Object.values(state.classes).forEach(k=>{ const o=ny.cls[k.id]; if(o?.keep) classes[k.id]={id:k.id, name:o.name.trim()||k.name, ob:!!o.ob, students:{...k.students}}; });
+  const groups={}; if(ny.groups && ny.subj) Object.values(state.groups).forEach(g=>{ if(g.active && classes[g.classId] && cfg.subjects.some(s=>s.id===g.subjectId)) groups[g.id]={...g}; });
+  const plans={}; if(ny.seats) Object.values(state.plans).forEach(p=>{ const g=groups[p.gid]; if(!g) return; const st=classes[g.classId].students;
+    plans[p.id]={...p, current:{}, absent:{}, seats:Object.fromEntries(Object.entries(p.seats).filter(([,s])=>st[s])), updated:new Date().toISOString()}; });
+  const old=c.name;
+  replaceYear({cfg, classes2:classes, groups, plans, legacy:[]}); writeCore();
+  state.ny=null; state.view="setup"; state.step=1; state.maxStep=6; render(); window.scrollTo(0,0);
+  toast(`Schuljahr ${old} archiviert – jetzt Ferien und Stundenplan eintragen`);
+}
+function renderArchive(app){
+  const list=archives().slice().sort((a,b)=>(b.start||"").localeCompare(a.start||"")), kb=vaultKB();
+  const cnt=a=>{ const d=a.data||{}; return `${Object.keys(d.classes2||{}).length} Klassen · ${Object.values(d.groups||{}).filter(g=>g.active).length} Lerngruppen · ${Object.keys(d).filter(k=>k.startsWith("mb.lessons.")).reduce((s,k)=>s+(d[k]||[]).length,0)} Stunden`; };
+  app.innerHTML=`
+    <section class="panel">
+      <div class="row"><div class="h1">Schuljahre</div><div class="spacer"></div>${state.cfg.setupDone?`<button class="btn" data-act="goSetup">Zurück</button>`:`<button class="btn" data-act="goSetup">Zur Einrichtung</button>`}</div>
+      <div class="li"><b>Aktuell: ${esc(state.cfg.name)}</b><span class="hint">${fmtDate(state.cfg.start)} – ${fmtDate(state.cfg.end)}${state.cfg.setupDone?"":" · Einrichtung noch nicht abgeschlossen"}</span></div>
+      <b>Archiv</b>
+      <div class="list">${list.map(a=>`<div class="li"><div style="display:grid;gap:2px"><b>${esc(a.name)}</b><span class="hint">${fmtDate(a.start)} – ${fmtDate(a.end)} · ${cnt(a)} · archiviert am ${new Date(a.archived).toLocaleDateString("de-DE")}</span></div><span class="spacer"></span>
+        <button class="btn small" data-act="arcOpen" data-id="${a.id}">${state.pendingDel==="o"+a.id?"Wirklich wechseln?":"Zu diesem Schuljahr wechseln"}</button>
+        <button class="btn small danger" data-act="arcDel" data-id="${a.id}">${state.pendingDel==="d"+a.id?"Endgültig löschen?":"Löschen"}</button></div>`).join("")||`<p class="hint">Noch keine archivierten Schuljahre.</p>`}</div>
+      <p class="hint">Beim Wechseln wird das aktuelle Schuljahr ins Archiv gelegt – es geht nichts verloren. Archivierte Schuljahre stecken mit in der Sicherungsdatei.</p>
+      <p class="hint">Belegter Speicher: <b>${kb} KB</b>${kb>3500?` – <b style="color:var(--minus)">fast voll.</b> Sichere die Daten und lösche alte Schuljahre aus dem Archiv.`:" von ca. 5000 KB."}</p>
+    </section>`;
+}
+function openArchive(id){
+  const a=archives().find(x=>x.id===id); if(!a) return;
+  if(state.pendingDel!=="o"+id){ state.pendingDel="o"+id; render(); return; }
+  LS.data.archives=archives().filter(x=>x.id!==id); archiveCurrent();
+  replaceYear(a.data);
+  if(state.cfg.setupDone){ state.view="today"; tick(true); } else { state.view="setup"; state.step=0; state.maxStep=6; }
+  render(); window.scrollTo(0,0); toast(`Gewechselt zu Schuljahr ${state.cfg.name}`);
+}
+
 /* ---------- Einrichtung / Schuljahr ---------- */
 const STEPS=[["Schuljahr",stepYear],["Ferien",stepFerien],["Fächer",stepSubjects],["Klassen",stepClasses],["Zuordnung",stepMatrix],["Zeitfenster",stepSlots],["Stundenplan",stepTT]];
 function renderSetup(app){
   const s=state.step, first=!state.cfg.setupDone, last=STEPS.length-1;
   app.innerHTML=`<section class="panel setupPanel">
     ${first?`<div><div class="h1">Schuljahr einrichten</div><p class="hint">Einmalig: Schuljahr, Ferien, Fächer, Klassen und Stundenplan festlegen. Danach zeigt die App automatisch die Klasse, die du gerade laut Stundenplan unterrichtest. Alles lässt sich später unter „Schuljahr“ ändern.</p></div>`
-      :`<div class="row"><div class="h1">Schuljahr ${esc(state.cfg.name)}</div><div class="spacer"></div><button class="btn primary" data-act="setupDone">Fertig</button></div>`}
+      :`<div class="row"><div class="h1">Schuljahr ${esc(state.cfg.name)}</div><div class="spacer"></div><button class="btn" data-act="goArchive">Archiv (${archives().length})</button><button class="btn" data-act="goNewYear">Neues Schuljahr beginnen…</button><button class="btn primary" data-act="setupDone">Fertig</button></div>`}
+    ${first&&archives().length?`<div class="notice"><span>Neues Schuljahr: Trage jetzt Ferien und Stundenplan ein. Das vorherige Schuljahr liegt im Archiv.</span><button class="btn small" data-act="goArchive">Archiv öffnen</button></div>`:""}
     <div class="steps">${STEPS.map(([n],i)=>`<button class="step ${i===s?"on":""}" data-step="${i}" ${first&&i>state.maxStep?"disabled":""}>${i+1}. ${n}</button>`).join("")}</div>
     <div class="stepBody">${STEPS[s][1]()}</div>
     <p class="err" id="stepErr"></p>
@@ -1334,6 +1429,13 @@ document.addEventListener("click", e=>{
   const c=state.cfg, err=m=>{ const x=$("#stepErr"); if(x) x.textContent=m; };
   switch(d.act){
     case "goToday": state.view="today"; render(); return;
+    case "goNewYear": flushCore(); state.ny=null; state.pendingDel=null; state.view="newyear"; render(); window.scrollTo(0,0); return;
+    case "goArchive": state.pendingDel=null; state.view="archive"; render(); window.scrollTo(0,0); return;
+    case "goSetup": state.pendingDel=null; state.view="setup"; render(); return;
+    case "nyCancel": state.ny=null; state.pendingDel=null; state.view="setup"; render(); return;
+    case "nyGo": return startNewYear();
+    case "arcOpen": return openArchive(d.id);
+    case "arcDel": { if(state.pendingDel!=="d"+d.id){ state.pendingDel="d"+d.id; render(); return; } state.pendingDel=null; LS.data.archives=archives().filter(x=>x.id!==d.id); scheduleSeal(); render(); toast("Schuljahr aus dem Archiv gelöscht"); return; }
     case "toAuto": { const a=activeBlock(); if(a) openCtx(a.gid,a.room,"lesson"); return; }
     case "dismissNotice": state.notice=null; render(); return;
     case "backupNow": return doBackup();
@@ -1417,6 +1519,9 @@ document.addEventListener("submit", e=>{
 });
 document.addEventListener("change", e=>{
   const t=e.target, d=t.dataset, c=state.cfg; if(!c) return;
+  if(d.ny && state.ny){ state.ny[d.ny]=t.value; state.pendingDel=null; return; }
+  if(d.nyc && state.ny){ state.ny[d.nyc]=t.checked; state.pendingDel=null; return; }
+  if(d.nycls && state.ny){ const o=state.ny.cls[d.nycls]; if(d.f==="name") o.name=t.value; else o[d.f]=t.checked; if(d.f==="keep") render(); return; }
   if(t.id==="grpSel"){ if(!t.value) return; openCtx(t.value, preferredRoom(t.value), state.view==="today"||state.view==="setup"?"lesson":null); return; }
   if(t.id==="roomSel"){ if(state.cur) openCtx(state.cur.gid, t.value, null); return; }
   if(d.cfg){ c[d.cfg]=t.value; hCache.key=""; persist(); if(d.cfg==="land") render(); return; }
