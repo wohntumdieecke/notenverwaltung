@@ -1,0 +1,1231 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Mitarbeit">
+<meta name="theme-color" content="#2f5d50">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<title>Mitarbeit</title>
+<style>
+/* Layout: Klassenraum von oben – Tafel-Band vorn, Tischraster darunter, Werkzeugleiste oben fixiert */
+:root{
+  --bg:#eef0ec; --surface:#fbfcf9; --desk:#f3efe4; --line:#d5d9d0; --ink:#1f2a26; --muted:#5f6b65;
+  --accent:#2f5d50; --accent-ink:#fff; --board:#2f4a42;
+  --plus:#2e7d4f; --plus-bg:#e3f2e8; --mid:#a8700a; --mid-bg:#fbf0d9; --minus:#b23a33; --minus-bg:#f8e3e1;
+  --shadow:0 1px 2px rgb(31 42 38 / .08), 0 2px 8px rgb(31 42 38 / .05);
+  --f-display:"Segoe UI Variable Display","Segoe UI",-apple-system,BlinkMacSystemFont,Roboto,"Helvetica Neue",Arial,sans-serif;
+  --f-body:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#141a18; --surface:#1c2421; --desk:#232c28; --line:#34403b; --ink:#e6ece8; --muted:#9aa8a1;
+  --accent:#7fbfa8; --accent-ink:#0f1a16; --board:#20332d;
+  --plus:#6fcf97; --plus-bg:#1d3527; --mid:#e6b04d; --mid-bg:#3a2f17; --minus:#f08a82; --minus-bg:#3d2220;
+  --shadow:0 1px 2px rgb(0 0 0 / .4); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141a18; --surface:#1c2421; --desk:#232c28; --line:#34403b; --ink:#e6ece8; --muted:#9aa8a1;
+  --accent:#7fbfa8; --accent-ink:#0f1a16; --board:#20332d;
+  --plus:#6fcf97; --plus-bg:#1d3527; --mid:#e6b04d; --mid-bg:#3a2f17; --minus:#f08a82; --minus-bg:#3d2220;
+  --shadow:0 1px 2px rgb(0 0 0 / .4); color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{color-scheme:light}
+@media (prefers-color-scheme: dark){html{color-scheme:dark}}
+body{margin:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button,label,select,a,[role=button]{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding-block:10px;max-width:1400px;margin:0 auto}
+.brand{font-family:var(--f-display);font-weight:700;font-size:19px;letter-spacing:-.01em;margin-right:4px}
+.brand small{display:block;font-family:var(--f-body);font-weight:400;font-size:12px;color:var(--muted);letter-spacing:0}
+.tabs{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.tabs button{border:0;background:transparent;padding:7px 14px;font-weight:700;color:var(--muted)}
+.tabs button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.spacer{flex:1}
+select.cls{padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);max-width:200px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 12px;font-weight:700}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--minus)}
+.btn.small{padding:4px 9px;font-size:13px}
+.btn:disabled{opacity:.45;cursor:default}
+
+main{max-width:1400px;margin:0 auto;padding-block:18px 48px;display:grid;gap:18px}
+.status{font-size:13px;color:var(--muted)}
+.status b{color:var(--ink)}
+.lessonbar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.tally{display:flex;gap:8px;font-variant-numeric:tabular-nums}
+.chip{border-radius:999px;padding:2px 10px;font-weight:700;font-size:13px}
+.chip.p{background:var(--plus-bg);color:var(--plus)} .chip.o{background:var(--mid-bg);color:var(--mid)} .chip.m{background:var(--minus-bg);color:var(--minus)}
+
+/* Raum */
+.room{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;overflow-x:auto}
+.board{margin:18px auto 0;max-width:420px;background:var(--board);color:#e8efe9;text-align:center;border-radius:6px;padding:6px;font-family:var(--f-display);font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+.grid{display:grid;gap:10px;width:max-content;margin:0 auto}
+.seat{width:150px;min-height:104px;border-radius:10px;background:var(--desk);border:1px solid var(--line);padding:8px;display:flex;flex-direction:column;gap:8px;position:relative}
+.seat.empty{background:transparent;border-style:dashed}
+.seat.gap{visibility:hidden}
+.seat .name{border:0;background:transparent;text-align:left;font-weight:700;padding:0;line-height:1.2;min-height:2.4em;overflow-wrap:anywhere}
+.seat.absent{opacity:.42}
+.seat.absent .name{text-decoration:line-through}
+.seat .btns{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:auto}
+.rate{border:0;border-radius:8px;padding:6px 0 5px;display:flex;flex-direction:column;align-items:center;line-height:1;font-variant-numeric:tabular-nums;transition:transform .08s}
+.rate .sym{font-family:var(--f-display);font-weight:700;font-size:20px}
+.rate .n{font-size:12px;font-weight:700;margin-top:2px;opacity:.85}
+.rate.p{background:var(--plus-bg);color:var(--plus)} .rate.o{background:var(--mid-bg);color:var(--mid)} .rate.m{background:var(--minus-bg);color:var(--minus)}
+.rate:active{transform:scale(.93)}
+.rate.flash{outline:2px solid currentColor}
+@media (prefers-reduced-motion: reduce){.rate{transition:none}}
+.seatEdit{flex:1;display:flex;flex-direction:column;gap:6px}
+.seatEdit select{width:100%;padding:5px;border:1px solid var(--line);border-radius:6px;background:var(--surface);font-size:13px}
+.seatEdit .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.seat[draggable="true"]{cursor:grab}
+.seat.drop{outline:2px dashed var(--accent)}
+
+/* Bearbeiten-Panel */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:14px}
+.panel h2,.card h2{font-family:var(--f-display);font-size:17px;margin:0;text-wrap:balance}
+.row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end}
+.field{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.field input,.field textarea{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--bg);color:var(--ink)}
+.field input[type=number]{width:80px}
+textarea{width:100%;min-height:90px;resize:vertical}
+.roster{display:flex;flex-wrap:wrap;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 10px;font-size:13px;background:var(--bg)}
+.pill.unseated{border-color:var(--mid)}
+.pill button{border:0;background:transparent;color:var(--muted);padding:0 6px;font-size:15px;line-height:1}
+.hint{font-size:13px;color:var(--muted);margin:0;max-width:70ch}
+
+/* Auswertung */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px;min-width:0}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:left;font-weight:700;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none}
+th.num,td.num{text-align:right}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr.stud{cursor:pointer}
+tr.stud:hover td{background:var(--bg)}
+.stack{display:flex;height:12px;border-radius:3px;overflow:hidden;min-width:140px;background:var(--bg)}
+.stack span{display:block;height:100%}
+.stack .p{background:var(--plus)} .stack .o{background:var(--mid)} .stack .m{background:var(--minus)}
+td.detail{background:var(--bg);font-size:13px}
+.lessonChips{display:flex;flex-wrap:wrap;gap:6px}
+.lc{border:1px solid var(--line);border-radius:6px;padding:2px 7px;background:var(--surface);white-space:nowrap}
+.lc.abs{color:var(--muted);font-style:italic}
+.col2{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.col2{grid-template-columns:1fr}}
+.lessons{display:grid;gap:6px}
+.lesson{display:flex;gap:10px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-block:6px;font-size:14px}
+.lesson .meta{min-width:0}
+.lesson .meta div:last-child{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+
+/* Dialog */
+.overlay{position:fixed;inset:0;background:rgb(10 16 14 / .45);display:grid;place-items:center;z-index:20;padding:16px}
+.dialog{background:var(--surface);border-radius:14px;padding:20px;width:min(440px,100%);display:grid;gap:14px;box-shadow:var(--shadow)}
+.dialog h2{font-family:var(--f-display);margin:0;font-size:20px}
+.dialog .actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;font-weight:700;z-index:30;font-size:14px}
+.empty-state{background:var(--surface);border:1px dashed var(--line);border-radius:14px;padding:32px 20px;text-align:center;display:grid;gap:12px;justify-items:center}
+.empty-state h2{font-family:var(--f-display);margin:0}
+.notice{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--surface);font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.notice b{color:var(--ink)}
+body.locked header.top, body.locked main{display:none}
+.lockwrap{min-height:100vh;display:grid;place-items:center;padding:24px max(16px,env(safe-area-inset-left,0px))}
+.lockcard{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px 24px;width:min(420px,100%);display:grid;gap:14px;box-shadow:var(--shadow)}
+.lockcard h1{font-family:var(--f-display);font-size:24px;margin:0;letter-spacing:-.01em}
+.lockcard .field input[type=password]{width:100%;font-size:17px;padding:10px 12px}
+.lockcard .btn.primary{padding:10px 14px;font-size:16px}
+.err{color:var(--minus);font-size:13px;font-weight:700;min-height:1.2em;margin:0}
+.check{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--muted)}
+.linkbtn{border:0;background:none;color:var(--muted);text-decoration:underline;font-size:13px;padding:0;justify-self:start}
+hr.sep{border:0;border-top:1px solid var(--line);margin:4px 0}
+.notice.warn{border-color:var(--mid);background:var(--mid-bg);color:var(--ink)}
+
+/* ---------- Schuljahr, Stundenplan, Noten ---------- */
+.h1{font-family:var(--f-display);font-weight:700;font-size:20px;letter-spacing:-.01em}
+.tabs button{padding:7px 12px}
+#ctxBox{display:flex;gap:6px;align-items:center}
+#ctxBox select{max-width:220px}
+#roomSel{max-width:130px!important}
+body.setup header .tabs, body.setup #ctxBox, body.setup #setBtn{display:none}
+.btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.steps{display:flex;flex-wrap:wrap;gap:6px}
+.step{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 13px;font-weight:700;font-size:13px;color:var(--muted)}
+.step.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.step:disabled{opacity:.4;cursor:default}
+.stepBody{display:grid;gap:14px}
+.list{display:grid;gap:8px}
+.li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.li input:not([type=checkbox]), .panel select, .field select{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--surface);color:var(--ink)}
+.li .field{grid-auto-flow:column;align-items:center;gap:6px}
+.dot{width:28px;height:28px;border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 0 1px var(--line);padding:0;flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+table.matrix{width:auto}
+.matrix td,.matrix th{text-align:center;padding:8px 14px}
+.matrix td:first-child,.matrix th:first-child{text-align:left}
+.matrix input{width:24px;height:24px}
+table.tt{table-layout:fixed;min-width:900px}
+.tt th,.tt td{padding:4px;vertical-align:top;cursor:default;text-transform:none;letter-spacing:0}
+.tt th.time{width:96px;font-size:13px;color:var(--ink)}
+.ttcell{display:grid;gap:4px;border-left:5px solid var(--c,transparent);padding-left:6px;border-radius:3px}
+.ttcell select,.ttcell input{width:100%;font-size:14px;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+.blk{display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;width:100%;border:1px solid var(--line);border-left:7px solid var(--c);border-radius:10px;background:var(--surface);padding:12px 14px}
+.blk.now{outline:2px solid var(--accent);outline-offset:1px}
+.blk.done{opacity:.55}
+.blk .t{font-variant-numeric:tabular-nums;font-weight:700}
+.blk .g{font-family:var(--f-display);font-weight:700;font-size:17px}
+.tag{border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;background:var(--bg);border:1px solid var(--line);white-space:nowrap;color:var(--ink)}
+.tag.ok{background:var(--plus-bg);color:var(--plus);border-color:transparent}
+.tag.warn{background:var(--mid-bg);color:var(--mid);border-color:transparent}
+.tag.now{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+button.tag{cursor:pointer}
+.dialog.wide{width:min(920px,100%);max-height:calc(100vh - 32px);overflow:auto}
+.dialog select{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--surface);color:var(--ink);min-width:80px;font-size:16px}
+.gtable td{padding:5px 8px}
+.gtable th{cursor:default}
+.months{display:flex;flex-wrap:wrap;gap:6px}
+.thbtn{border:0;background:none;font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit;font-weight:700;padding:0;text-decoration:underline dotted}
+.btn.pulse{border-color:var(--mid);box-shadow:0 0 0 4px var(--mid-bg)}
+.linkbtn{cursor:pointer}
+.status .linkbtn{font-size:inherit;color:var(--accent);font-weight:700}
+input,select,textarea{font-size:16px}
+.bar{gap:8px 10px}
+.tabs button{padding:7px 10px}
+#ctxBox select{max-width:170px}
+#roomSel{max-width:125px!important}
+#lockBtn{padding-inline:10px}
+</style>
+</head>
+<body class="locked">
+<div id="lock"></div>
+
+<header class="top wrap">
+  <div class="bar">
+    <div class="brand">Mitarbeit<small id="saveState">Wird geladen …</small></div>
+    <div class="tabs" role="group" aria-label="Ansicht">
+      <button id="tabToday" aria-pressed="true">Heute</button>
+      <button id="tabLesson" aria-pressed="false">Unterricht</button>
+      <button id="tabEdit" aria-pressed="false">Sitzplan</button>
+      <button id="tabStats" aria-pressed="false">Auswertung</button>
+      <button id="tabGrades" aria-pressed="false">Noten</button>
+    </div>
+    <div class="spacer"></div>
+    <div id="ctxBox">
+      <select class="cls" id="grpSel" aria-label="Lerngruppe wählen"></select>
+      <select class="cls" id="roomSel" aria-label="Raum wählen"></select>
+    </div>
+    <button class="btn" id="setBtn" aria-pressed="false">Schuljahr</button>
+    <button class="btn" id="backupBtn">Sicherung</button>
+    <button class="btn" id="lockBtn" title="Sofort sperren" aria-label="Sperren">🔒</button>
+  </div>
+</header>
+
+<main class="wrap" id="app"></main>
+<div id="layer"></div>
+
+<script>
+(() => {
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid8 = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+const pad = n => String(n).padStart(2,"0");
+const iso = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const today = () => iso(new Date());
+const parseD = s => { const [y,m,d]=String(s).split("-").map(Number); return new Date(y,(m||1)-1,d||1); };
+const addDays = (d,n) => { const x=new Date(d); x.setDate(x.getDate()+n); return x; };
+const fmtDate = s => { const [y,m,d]=(s||"").split("-"); return d ? `${d}.${m}.${y}` : (s||""); };
+const mondayOf = s => { const d=parseD(s); return iso(addDays(d, -((d.getDay()+6)%7))); };
+const toMin = t => { const [h,m]=String(t||"0:0").split(":").map(Number); return (h||0)*60+(m||0); };
+const fromMin = n => pad(Math.floor(n/60)%24)+":"+pad(n%60);
+const nowMin = () => { const d=new Date(); return d.getHours()*60+d.getMinutes(); };
+const MONTHS=["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
+const monthOf = s => String(s).slice(0,7);
+const monthName = m => MONTHS[+m.slice(5,7)-1]+" "+m.slice(0,4);
+const monthShort = m => MONTHS[+m.slice(5,7)-1].slice(0,3);
+const WDL=["Sonntag","Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag"], WD=["So","Mo","Di","Mi","Do","Fr","Sa"];
+const K = ["p","o","m"], SYM = {p:"+",o:"o",m:"–"};
+const LANDS={BW:"Baden-Württemberg",BY:"Bayern",BE:"Berlin",BB:"Brandenburg",HB:"Bremen",HH:"Hamburg",HE:"Hessen",MV:"Mecklenburg-Vorpommern",NI:"Niedersachsen",NW:"Nordrhein-Westfalen",RP:"Rheinland-Pfalz",SL:"Saarland",SN:"Sachsen",ST:"Sachsen-Anhalt",SH:"Schleswig-Holstein",TH:"Thüringen"};
+const COLORS=["#2f7d6d","#3b6fb6","#c0612f","#8a4fb0","#b08a1e","#c0436e","#4c8a2f","#5b6b78","#1f8fb0","#9a5b2f"];
+const GR_SI=["1+","1","1-","2+","2","2-","3+","3","3-","4+","4","4-","5+","5","5-","6"];
+const GR_OB=Array.from({length:16},(_,i)=>String(15-i));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,Math.round(v)||a));
+const byName=(a,b)=>String(a).localeCompare(String(b),"de",{numeric:true});
+const guessOb=n=>/^\s*(EF|E1|E2|E|Q1|Q2|Q3|Q4|J1|J2|K1|K2|11|12|13)\b/i.test(n||"");
+
+/* ---------- Speicher: alles verschlüsselt (AES-GCM 256, Schlüssel per PBKDF2 aus dem Passwort) in localStorage ---------- */
+const VKEY="mitarbeit.secure.vault", ITER=310000, IDLE_MIN=10;
+const te=new TextEncoder(), td=new TextDecoder();
+function b64(u8){ let s=""; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000)); return btoa(s); }
+const ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function deriveKey(pw,saltB64,iter){
+  const base=await crypto.subtle.importKey("raw",te.encode(pw),"PBKDF2",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",salt:ub64(saltB64),iterations:iter,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+async function encryptWith(key,obj){ const iv=crypto.getRandomValues(new Uint8Array(12)); const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,te.encode(JSON.stringify(obj)))); return {iv:b64(iv),ct:b64(ct)}; }
+async function decryptWith(key,iv,ct){ return JSON.parse(td.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:ub64(iv)},key,ub64(ct)))); }
+const newSalt=()=>b64(crypto.getRandomValues(new Uint8Array(16)));
+let KEY=null, META=null, sealTimer=null, sealing=Promise.resolve();
+function readVault(){ try{ const v=localStorage.getItem(VKEY); return v?JSON.parse(v):null; }catch(e){ return null; } }
+function scheduleSeal(){ clearTimeout(sealTimer); sealTimer=setTimeout(seal,300); }
+function seal(){
+  clearTimeout(sealTimer); sealTimer=null;
+  if(!KEY) return sealing;
+  const snapshot=JSON.parse(JSON.stringify(LS.data));
+  sealing=sealing.then(async()=>{ const e=await encryptWith(KEY,snapshot); localStorage.setItem(VKEY,JSON.stringify({app:"mitarbeit-sitzplan",v:1,salt:META.salt,iter:META.iter,...e})); })
+    .catch(()=>{ LS.ok=false; setSaveState("Speichern fehlgeschlagen"); });
+  return sealing;
+}
+/* Entschlüsselte Daten leben nur im Arbeitsspeicher; jede Änderung wird verschlüsselt zurückgeschrieben. */
+const LS = {
+  ok:true, data:{},
+  get(k,def){ return k in this.data ? JSON.parse(JSON.stringify(this.data[k])) : def; },
+  set(k,v){ this.data[k]=JSON.parse(JSON.stringify(v)); scheduleSeal(); return true; },
+  del(k){ delete this.data[k]; scheduleSeal(); }
+};
+
+
+function downloadFile(name, text, type){
+  try{
+    const file=new File([text], name, {type});
+    if(navigator.canShare && navigator.share && /iPad|iPhone|Macintosh/.test(navigator.userAgent) && "ontouchend" in document && navigator.canShare({files:[file]})){
+      navigator.share({files:[file], title:name}).catch(()=>{});
+      return;
+    }
+  }catch(e){}
+  const url=URL.createObjectURL(new Blob([text],{type}));
+  const a=document.createElement("a"); a.href=url; a.download=name; document.body.append(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 2000);
+}
+
+/* ---------- Zustand ----------
+   cfg      Schuljahr: Daten, Bundesland, Ferien, Fächer, Zeitfenster, A/B-Wochen, Stundenplan
+   classes  Klassen mit Schülerliste (gilt für alle Fächer)
+   groups   Lerngruppe = Klasse + Fach (Mitarbeit, Noten)
+   plans    Sitzplan je Lerngruppe und Raum (inkl. laufender Stunde)
+   mb.lessons.<gid>  gespeicherte Stunden, grades.<gid>  mündliche Noten */
+const state = { cfg:null, classes:{}, groups:{}, plans:{}, legacy:[], lessons:{}, grades:{},
+  cur:null, auto:true, lastKey:undefined, pendingAuto:null, view:"today", step:0, maxStep:0, ttWeek:"A",
+  undo:[], expanded:null, sort:{key:"name",dir:1}, from:"", to:"", pendingDel:null, ready:false, notice:null, studDlg:null };
+
+function defaultSlots(){
+  return [["08:00","08:45"],["08:50","09:35"],["09:55","10:40"],["10:45","11:30"],["11:45","12:30"],["12:35","13:20"],["13:30","14:15"],["14:15","15:00"]]
+    .map(([from,to],i)=>({id:"t"+i+Math.random().toString(36).slice(2,6),from,to}));
+}
+function defaultCfg(){
+  const d=new Date(), y=d.getMonth()>=6?d.getFullYear():d.getFullYear()-1;
+  return { name:`${y}/${String(y+1).slice(2)}`, land:"", start:`${y}-08-01`, half:`${y+1}-02-01`, end:`${y+1}-07-31`,
+    ferien:[], subjects:[], slots:defaultSlots(), ab:{on:false, ref:mondayOf(today()), refIs:"A", skip:true}, tt:{A:{},B:{}}, setupDone:false };
+}
+
+let coreTimer=null;
+function setSaveState(t){ const s=$("#saveState"); if(s) s.textContent=t; }
+function writeCore(){
+  coreTimer=null;
+  LS.set("cfg",state.cfg); LS.set("classes2",state.classes); LS.set("groups",state.groups); LS.set("plans",state.plans); LS.set("legacy",state.legacy); LS.set("mb.dirty",true);
+  setSaveState(LS.ok?"Verschlüsselt gespeichert":"Speichern fehlgeschlagen");
+}
+function persist(now){ clearTimeout(coreTimer); setSaveState("Ungespeicherte Änderung …"); if(now) writeCore(); else coreTimer=setTimeout(writeCore,500); }
+function flushCore(){ if(coreTimer){ clearTimeout(coreTimer); writeCore(); } }
+
+function lessonsOf(gid){ return state.lessons[gid] ||= LS.get("mb.lessons."+gid, []); }
+function saveLessons(gid){ LS.set("mb.lessons."+gid, lessonsOf(gid)); LS.set("mb.dirty", true); }
+function gradesOf(gid){ return state.grades[gid] ||= LS.get("grades."+gid, []); }
+function saveGrades(gid){ LS.set("grades."+gid, gradesOf(gid)); LS.set("mb.dirty", true); }
+
+function migrateV1(arr, lessonsMap){
+  let n=0;
+  arr.forEach(c=>{ if(!c?.id) return;
+    const k=state.classes[c.id] ||= {id:c.id, name:c.name||"Klasse", ob:guessOb(c.name), students:{}};
+    Object.assign(k.students, c.students||{});
+    state.legacy.push({classId:c.id, plan:{rows:c.rows||5, cols:c.cols||6, seats:c.seats||{}, gaps:c.gaps||{}, current:c.current||{}, absent:c.absent||{}}, lessons:lessonsMap[c.id]||[]});
+    n++; });
+  return n;
+}
+function loadState(){
+  const D=LS.data;
+  state.lessons={}; state.grades={};
+  if(!D.cfg){
+    state.cfg=defaultCfg(); state.classes={}; state.groups={}; state.plans={}; state.legacy=[];
+    const old=LS.get("mb.classes", null);
+    if(Array.isArray(old) && old.length){
+      const lm={}; old.forEach(c=>lm[c.id]=LS.get("mb.lessons."+c.id, []));
+      migrateV1(old, lm); old.forEach(c=>LS.del("mb.lessons."+c.id));
+    }
+    LS.del("mb.classes"); LS.del("mb.cur");
+    writeCore();
+  } else {
+    state.cfg=Object.assign(defaultCfg(), LS.get("cfg"));
+    state.cfg.ab=Object.assign({on:false, ref:mondayOf(today()), refIs:"A", skip:true}, state.cfg.ab||{});
+    state.cfg.tt=Object.assign({A:{},B:{}}, state.cfg.tt||{});
+    state.classes=LS.get("classes2",{}); state.groups=LS.get("groups",{}); state.plans=LS.get("plans",{}); state.legacy=LS.get("legacy",[]);
+  }
+  hCache.key="";
+}
+
+/* ---------- Nachschlagen ---------- */
+const G = id => state.groups[id];
+const subj = id => state.cfg.subjects.find(s=>s.id===id);
+const klassOf = gid => state.classes[G(gid)?.classId];
+function glabel(gid){ const g=G(gid); if(!g) return "?"; return `${state.classes[g.classId]?.name||"?"} · ${subj(g.subjectId)?.name||"?"}`; }
+function activeGroups(){ return Object.values(state.groups).filter(g=>g.active && state.classes[g.classId] && subj(g.subjectId)).sort((a,b)=>byName(glabel(a.id),glabel(b.id))); }
+const subjColor = gid => subj(G(gid)?.subjectId)?.color || "var(--line)";
+function ttCells(){ const c=state.cfg; return [...Object.values(c.tt.A||{}), ...(c.ab.on?Object.values(c.tt.B||{}):[])]; }
+function roomsOf(gid){
+  const s=new Set(); ttCells().forEach(x=>{ if(x?.gid===gid) s.add((x.room||"").trim()); });
+  Object.values(state.plans).forEach(p=>{ if(p.gid===gid) s.add(p.room); });
+  return [...s].sort(byName);
+}
+function preferredRoom(gid){ const b=blocksFor(today()).find(b=>b.gid===gid); return b ? b.room : (roomsOf(gid)[0] ?? ""); }
+function groupsInTimetable(){ const ids=new Set(ttCells().map(x=>x?.gid).filter(Boolean)); return activeGroups().filter(g=>ids.has(g.id)); }
+function allRooms(){ const s=new Set(); ttCells().forEach(x=>{ if(x?.room) s.add(x.room.trim()); }); return [...s].sort(byName); }
+
+/* ---------- Kalender: Feiertage, Ferien, A/B-Wochen ---------- */
+function easter(y){ const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1; return new Date(y,mo-1,da); }
+function holidays(y, land){
+  const E=easter(y), r=[], add=(d,n)=>r.push([iso(d),n]), F=(m,d)=>new Date(y,m-1,d), in_=l=>l.includes(land);
+  add(F(1,1),"Neujahr");
+  if(in_(["BW","BY","ST"])) add(F(1,6),"Heilige Drei Könige");
+  if(in_(["BE","MV"])) add(F(3,8),"Internationaler Frauentag");
+  add(addDays(E,-2),"Karfreitag"); add(addDays(E,1),"Ostermontag"); add(F(5,1),"Tag der Arbeit");
+  add(addDays(E,39),"Christi Himmelfahrt"); add(addDays(E,50),"Pfingstmontag");
+  if(in_(["BW","BY","HE","NW","RP","SL"])) add(addDays(E,60),"Fronleichnam");
+  if(in_(["BY","SL"])) add(F(8,15),"Mariä Himmelfahrt");
+  if(land==="TH") add(F(9,20),"Weltkindertag");
+  add(F(10,3),"Tag der Deutschen Einheit");
+  if(in_(["BB","HB","HH","MV","NI","SN","ST","SH","TH"])) add(F(10,31),"Reformationstag");
+  if(in_(["BW","BY","NW","RP","SL"])) add(F(11,1),"Allerheiligen");
+  if(land==="SN"){ const d=F(11,22); while(d.getDay()!==3) d.setDate(d.getDate()-1); add(d,"Buß- und Bettag"); }
+  add(F(12,25),"1. Weihnachtstag"); add(F(12,26),"2. Weihnachtstag");
+  return r;
+}
+let hCache={key:"",map:{}};
+function holidayMap(){
+  const c=state.cfg, key=c.land+c.start+c.end; if(hCache.key===key) return hCache.map;
+  const map={}; if(c.land && c.start && c.end){ for(let y=+c.start.slice(0,4); y<=+c.end.slice(0,4); y++) holidays(y,c.land).forEach(([d,n])=>{ if(d>=c.start && d<=c.end) map[d]=n; }); }
+  hCache={key,map}; return map;
+}
+const ferienOn = ds => state.cfg.ferien.find(f=>f.from && f.to && ds>=f.from && ds<=f.to);
+function dayInfo(ds){
+  const c=state.cfg, wd=parseD(ds).getDay();
+  if(!c.start || !c.end || ds<c.start || ds>c.end) return {type:"out", name:"außerhalb des Schuljahres"};
+  if(wd===0 || wd===6) return {type:"we", name:"Wochenende"};
+  const h=holidayMap()[ds]; if(h) return {type:"hol", name:h};
+  const f=ferienOn(ds); if(f) return {type:"fer", name:f.name||"Ferien"};
+  return {type:"school"};
+}
+function weekCounts(mon){ if(!state.cfg.ab.skip) return true; for(let i=0;i<5;i++) if(!ferienOn(iso(addDays(parseD(mon),i)))) return true; return false; }
+function weekAB(ds){
+  const ab=state.cfg.ab; if(!ab.on) return null;
+  const ref=mondayOf(ab.ref||state.cfg.start), tgt=mondayOf(ds); let n=0;
+  if(tgt>=ref){ for(let m=addDays(parseD(ref),7); iso(m)<=tgt; m=addDays(m,7)) if(weekCounts(iso(m))) n++; }
+  else { for(let m=parseD(tgt); iso(m)<ref; m=addDays(m,7)) if(weekCounts(iso(m))) n++; }
+  return n%2===0 ? ab.refIs : (ab.refIs==="A"?"B":"A");
+}
+/* Stunden eines Tages; gleiche Lerngruppe im gleichen Raum direkt hintereinander = ein Block (Doppelstunde) */
+function blocksFor(ds){
+  if(dayInfo(ds).type!=="school") return [];
+  const c=state.cfg, wd=parseD(ds).getDay(), wk=c.ab.on?weekAB(ds):"A", tt=c.tt[wk]||{}, out=[];
+  c.slots.forEach((s,i)=>{
+    const cell=tt[`${wd}_${s.id}`]; if(!cell?.gid || !G(cell.gid)?.active) return;
+    const room=(cell.room||"").trim(), last=out[out.length-1];
+    if(last && last.gid===cell.gid && last.room===room && last.iTo===i-1){ last.iTo=i; last.to=s.to; }
+    else out.push({key:`${ds}_${s.id}`, date:ds, gid:cell.gid, room, from:s.from, to:s.to, iFrom:i, iTo:i});
+  });
+  return out;
+}
+const slotLabel = b => b.iFrom===b.iTo ? `${b.iFrom+1}. Std.` : `${b.iFrom+1}.–${b.iTo+1}. Std.`;
+/* Aktuelle Stunde: ab 10 Min. vor Beginn bis zum Beginn der nächsten bzw. 15 Min. nach Ende */
+function activeBlock(){
+  const m=nowMin(); let a=null;
+  for(const b of blocksFor(today())) if(toMin(b.from)-10<=m) a=b;
+  if(a && m>toMin(a.to)+15) a=null;
+  return a;
+}
+
+/* ---------- Sitzpläne (je Lerngruppe + Raum) ---------- */
+const findPlan = (gid,room) => Object.values(state.plans).find(p=>p.gid===gid && p.room===room);
+function getPlan(gid, room){
+  let p=findPlan(gid,room); if(p) return p;
+  const g=G(gid); if(!g || !state.classes[g.classId]) return null;
+  const all=Object.values(state.plans).sort((a,b)=>(b.updated||"").localeCompare(a.updated||""));
+  const src=all.find(x=>x.gid===gid) || all.find(x=>G(x.gid)?.classId===g.classId);
+  p={id:uid8("p"), gid, room, rows:src?.rows||5, cols:src?.cols||6, seats:{...(src?.seats||{})}, gaps:{...(src?.gaps||{})}, current:{}, absent:{}, updated:new Date().toISOString()};
+  if(!src){ Object.keys(state.classes[g.classId].students).sort((a,b)=>byName(state.classes[g.classId].students[a],state.classes[g.classId].students[b])).forEach((id,i)=>{ if(i<p.rows*p.cols) p.seats[`${Math.floor(i/p.cols)}_${i%p.cols}`]=id; }); }
+  state.plans[p.id]=p;
+  if(src) state.notice=`Neuer Sitzplan für ${glabel(gid)}${room?` in Raum ${room}`:""}: Sitzordnung übernommen von ${glabel(src.gid)}${src.room?` · Raum ${src.room}`:""}. Anpassen unter „Sitzplan“.`;
+  persist(); return p;
+}
+const P = () => state.cur ? getPlan(state.cur.gid, state.cur.room) : null;
+const planCount = p => Object.values(p.current||{}).reduce((s,v)=>s+(v.p||0)+(v.o||0)+(v.m||0),0);
+function sumCurrent(p){ const t={p:0,o:0,m:0}; Object.values(p.current||{}).forEach(v=>K.forEach(k=>t[k]+=v[k]||0)); return t; }
+
+/* Daten aus der Version ohne Stundenplan der ersten Lerngruppe der Klasse zuordnen */
+function resolveLegacy(){
+  state.legacy=state.legacy.filter(L=>{
+    const order=id=>state.cfg.subjects.findIndex(s=>s.id===id);
+    const gs=activeGroups().filter(g=>g.classId===L.classId).sort((a,b)=>order(a.subjectId)-order(b.subjectId));
+    if(!gs.length) return true;
+    const gid=gs[0].id, room=roomsOf(gid)[0] ?? "";
+    if(!findPlan(gid,room)){ const p={id:uid8("p"), gid, room, ...L.plan, updated:new Date().toISOString()}; state.plans[p.id]=p; }
+    const arr=lessonsOf(gid), ids=new Set(arr.map(l=>l.id));
+    (L.lessons||[]).forEach(l=>{ if(l?.id && !ids.has(l.id)) arr.push({...l, gid, room:l.room??""}); });
+    saveLessons(gid); return false;
+  });
+  persist(true);
+}
+
+/* ---------- Noten ---------- */
+function gradeNum(v, ob){ if(v==="" || v==null) return null; if(ob) return +v; const n=+v[0]; return v[1]==="+"?n-0.3:v[1]==="-"?n+0.3:n; }
+const gradedIn = (gid, month) => gradesOf(gid).some(r=>r.month===month);
+function avgFmt(vals, ob){ const v=vals.filter(x=>x!=null); if(!v.length) return "–"; return (v.reduce((s,x)=>s+x,0)/v.length).toFixed(ob?1:2).replace(".",","); }
+function inHalf(ds, h){ const c=state.cfg; if(!c.half) return h===1; return h===1 ? ds<c.half : ds>=c.half; }
+
+/* ---------- Rendering ---------- */
+function render(){
+  if(!state.ready) return;
+  if(state.cur && !activeGroups().some(g=>g.id===state.cur.gid)) state.cur=null;
+  renderHeader();
+  const app=$("#app");
+  if(state.view==="setup") return renderSetup(app);
+  if(state.view!=="today" && !state.cur){
+    app.innerHTML=`<div class="empty-state"><h2>Keine Lerngruppe gewählt</h2><p class="hint">Wähle oben eine Lerngruppe oder öffne eine Stunde unter „Heute“.</p><button class="btn primary" data-act="goToday">Zu „Heute“</button></div>`;
+  } else ({today:renderToday, lesson:renderLesson, edit:renderEdit, stats:renderStats, grades:renderGrades})[state.view](app);
+  const n=noticeHTML(); if(n) app.insertAdjacentHTML("afterbegin", n);
+}
+function renderHeader(){
+  document.body.classList.toggle("setup", state.view==="setup" && !state.cfg.setupDone);
+  const map={today:"tabToday",lesson:"tabLesson",edit:"tabEdit",stats:"tabStats",grades:"tabGrades"};
+  Object.entries(map).forEach(([v,id])=>$("#"+id).setAttribute("aria-pressed", String(state.view===v)));
+  $("#setBtn").setAttribute("aria-pressed", String(state.view==="setup"));
+  const gs=activeGroups(), sel=$("#grpSel"), cur=state.cur;
+  sel.innerHTML=(cur?"":`<option value="" selected>Lerngruppe wählen</option>`) + gs.map(g=>`<option value="${g.id}" ${cur?.gid===g.id?"selected":""}>${esc(glabel(g.id))}</option>`).join("");
+  sel.disabled=!gs.length;
+  const rs=$("#roomSel"), rooms=cur?roomsOf(cur.gid):[];
+  if(cur && !rooms.includes(cur.room)) rooms.push(cur.room);
+  rs.innerHTML=rooms.length ? rooms.map(r=>`<option value="${esc(r)}" ${cur?.room===r?"selected":""}>${r?"Raum "+esc(r):"ohne Raum"}</option>`).join("") : `<option>Raum</option>`;
+  rs.disabled=rooms.length<2;
+}
+function noticeHTML(){
+  let h="";
+  if(!LS.ok) h+=`<div class="notice warn"><b>Speichern nicht möglich.</b> Dieser Browser blockiert die lokale Speicherung (z. B. privates Fenster). Öffne die App in einem normalen (nicht privaten) Fenster.</div>`;
+  if(state.notice && state.view!=="setup") h+=`<div class="notice"><span>${esc(state.notice)}</span><button class="btn small" data-act="dismissNotice">OK</button></div>`;
+  if(state.legacy.length && state.view!=="setup") h+=`<div class="notice warn"><span><b>Daten aus der bisherigen Version:</b> ${state.legacy.map(L=>esc(state.classes[L.classId]?.name||"?")).join(", ")} noch keinem Fach zugeordnet.</span><button class="btn small" data-act="openStep" data-n="4">Jetzt zuordnen</button></div>`;
+  if(Object.keys(state.classes).length){
+    const last=LS.get("mb.lastBackup", null), dirty=LS.get("mb.dirty", false);
+    const old = !last || (Date.now()-new Date(last).getTime()) > 7*864e5;
+    if(dirty && old && state.view!=="setup") h+=`<div class="notice warn"><span><b>Sicherung empfohlen.</b> ${last?`Letzte Sicherung am ${new Date(last).toLocaleDateString("de-DE")}.`:"Es gibt noch keine Sicherungsdatei."} Ohne Sicherung gehen die Daten verloren, wenn das iPad die App-Daten löscht.</span><button class="btn small" data-act="backupNow">Jetzt sichern</button></div>`;
+  }
+  return h;
+}
+
+/* Heute */
+function renderToday(app){
+  const ds=today(), d=new Date(), info=dayInfo(ds), wk=(state.cfg.ab.on && info.type!=="out")?weekAB(ds):null;
+  const blocks=blocksFor(ds), act=activeBlock(), m=nowMin(), month=monthOf(ds);
+  let next=null; for(let i=1;i<=40;i++){ const x=iso(addDays(d,i)); if(x>state.cfg.end) break; const b=blocksFor(x); if(b.length){ next={ds:x,b}; break; } }
+  const blk=(b,isToday)=>{ const now=isToday && act?.key===b.key, done=isToday && m>toMin(b.to), graded=gradedIn(b.gid, monthOf(b.date));
+    return `<button class="blk ${now?"now":""} ${done&&!now?"done":""}" data-open="${b.gid}|${esc(b.room)}" style="--c:${subjColor(b.gid)}">
+      <span><span class="t">${b.from}–${b.to}</span><br><span class="hint">${slotLabel(b)}</span></span>
+      <span><span class="g">${esc(glabel(b.gid))}</span><br><span class="hint">${b.room?"Raum "+esc(b.room):"ohne Raum"}</span></span>
+      <span class="chips">${now?`<span class="tag now">${done?"gerade beendet":"jetzt"}</span>`:""}<span class="tag ${graded?"ok":"warn"}">${graded?`Note ${monthShort(monthOf(b.date))} ✓`:"Note offen"}</span></span></button>`; };
+  const missing = info.type!=="out" ? groupsInTimetable().filter(g=>!gradedIn(g.id,month)) : [];
+  app.innerHTML=`
+    <div class="lessonbar"><div><div class="h1">${WDL[d.getDay()]}, ${fmtDate(ds)}</div>
+      <div class="status">Schuljahr ${esc(state.cfg.name)}${wk?` · <b>${wk}-Woche</b>`:""}${info.type!=="school"?` · <b>${esc(info.name)}</b>`:""}</div></div></div>
+    <section class="card"><h2>Heute</h2>${blocks.length?`<div class="list">${blocks.map(b=>blk(b,true)).join("")}</div>`:`<p class="hint">${info.type==="school"?"Heute steht laut Stundenplan kein Unterricht an.":`Heute kein Unterricht: ${esc(info.name)}.`}</p>`}</section>
+    ${next?`<section class="card"><h2>Nächster Unterrichtstag: ${WDL[parseD(next.ds).getDay()]}, ${fmtDate(next.ds)}${state.cfg.ab.on?` · ${weekAB(next.ds)}-Woche`:""}</h2><div class="list">${next.b.map(b=>blk(b,false)).join("")}</div></section>`:""}
+    ${missing.length?`<section class="card"><h2>Mündliche Noten ${monthName(month)}</h2><p class="hint">Noch nicht eingetragen. Die App fragt am Ende der nächsten Stunde der Lerngruppe danach.</p><div class="chips">${missing.map(g=>`<button class="tag warn" data-opengrades="${g.id}">${esc(glabel(g.id))}</button>`).join("")}</div></section>`:""}`;
+}
+
+/* Unterricht */
+function seatGridHTML(p, k, mode){
+  let h=`<div class="grid" style="grid-template-columns:repeat(${p.cols},150px)">`;
+  const seatedSids=new Set(Object.values(p.seats));
+  const options = sid => `<option value="">— leer —</option>` + Object.entries(k.students).sort((a,b)=>byName(a[1],b[1])).map(([id,n])=>`<option value="${id}" ${id===sid?"selected":""}>${esc(n)}${seatedSids.has(id)&&id!==sid?" ·":""}</option>`).join("");
+  for(let r=p.rows-1;r>=0;r--) for(let col=0;col<p.cols;col++){
+    const key=`${r}_${col}`, sid=p.seats[key], gap=p.gaps?.[key];
+    if(mode==="edit"){
+      h+=`<div class="seat ${sid?"":"empty"}" data-seat="${key}" ${sid?'draggable="true"':""}>
+        <div class="seatEdit"><span class="lbl">Reihe ${r+1} · Platz ${col+1}</span>
+        ${gap?`<span class="hint">Gang / kein Tisch</span>`:`<select data-assign="${key}" aria-label="Schüler für Reihe ${r+1}, Platz ${col+1}">${options(sid)}</select>`}
+        <button class="btn small" data-gap="${key}" style="margin-top:auto">${gap?"Tisch einfügen":"Kein Tisch"}</button></div></div>`;
+      continue;
+    }
+    if(gap){ h+=`<div class="seat gap" aria-hidden="true"></div>`; continue; }
+    if(!sid || !k.students[sid]){ h+=`<div class="seat empty" aria-hidden="true"></div>`; continue; }
+    const v=p.current[sid]||{}, abs=p.absent?.[sid];
+    h+=`<div class="seat ${abs?"absent":""}" data-sid="${sid}">
+      <button class="name" data-absent="${sid}" title="Antippen: als abwesend markieren">${esc(k.students[sid])}</button>
+      <div class="btns">${K.map(x=>`<button class="rate ${x}" data-rate="${x}" data-sid="${sid}" aria-label="${esc(k.students[sid])}: ${x==="p"?"gut":x==="o"?"mittel":"schlecht"}" ${abs?"disabled":""}><span class="sym">${SYM[x]}</span><span class="n">${v[x]||0}</span></button>`).join("")}</div></div>`;
+  }
+  return h+`</div><div class="board">Tafel · Pult</div>`;
+}
+function renderLesson(app){
+  const p=P(), k=klassOf(p.gid), t=sumCurrent(p), nAbs=Object.keys(p.absent||{}).filter(s=>p.absent[s]).length;
+  const act=activeBlock(), isAct=act && act.gid===p.gid && act.room===p.room, over=isAct && nowMin()>toMin(act.to);
+  const open=Object.values(state.plans).filter(x=>x.id!==p.id && G(x.gid)?.active && planCount(x)>0);
+  const status = isAct ? `${slotLabel(act)} · ${act.from}–${act.to} · ${over?"<b>Stunde ist um</b>":"läuft"} · nach Stundenplan`
+    : `Manuell gewählt${act?` · <button class="linkbtn" data-act="toAuto">Zur aktuellen Stunde: ${esc(glabel(act.gid))}</button>`:""}`;
+  app.innerHTML=`
+    ${open.length?`<div class="notice"><span><b>Noch nicht abgeschlossen:</b></span>${open.map(x=>`<button class="btn small" data-open="${x.gid}|${esc(x.room)}">${esc(glabel(x.gid))}${x.room?" · "+esc(x.room):""} (${planCount(x)})</button>`).join("")}</div>`:""}
+    <div class="lessonbar">
+      <div><div class="h1" style="border-left:6px solid ${subjColor(p.gid)};padding-left:10px">${esc(glabel(p.gid))}${p.room?` · Raum ${esc(p.room)}`:""}</div>
+        <div class="status">${fmtDate(today())} · ${status} · ${nAbs?`<b>${nAbs}</b> abwesend · `:""}Name antippen = abwesend</div></div>
+      <div class="tally" aria-label="Summe dieser Stunde"><span class="chip p">+ ${t.p}</span><span class="chip o">o ${t.o}</span><span class="chip m">– ${t.m}</span></div>
+      <div class="spacer"></div>
+      <button class="btn" data-act="undo" ${state.undo.length?"":"disabled"}>↶ Rückgängig</button>
+      <button class="btn primary ${over?"pulse":""}" data-act="endLesson">${over?"Stunde ist um – abschließen":"Stunde abschließen"}</button>
+    </div>
+    <section class="room" aria-label="Sitzplan">${Object.keys(k.students).length?seatGridHTML(p,k,"lesson"):`<p class="hint">Die Klasse ${esc(k.name)} hat noch keine Schüler. Trage sie unter „Sitzplan“ ein.</p>`}</section>`;
+}
+function updateLessonBar(){
+  const t=sumCurrent(P()), tally=$(".tally"); if(!tally) return;
+  tally.innerHTML=`<span class="chip p">+ ${t.p}</span><span class="chip o">o ${t.o}</span><span class="chip m">– ${t.m}</span>`;
+  const u=$('[data-act="undo"]'); if(u) u.disabled=!state.undo.length;
+}
+
+/* Sitzplan bearbeiten */
+function namesFormHTML(k){
+  return `<form data-form="addNames" data-klass="${k.id}" class="field">Namen hinzufügen (einer pro Zeile, auch aus Excel einfügbar)
+    <textarea name="names" placeholder="Anna Müller&#10;Ben Schulz&#10;…"></textarea>
+    <div class="row"><button class="btn primary">Hinzufügen</button></div></form>`;
+}
+function rosterHTML(k, p){
+  const seated=p?new Set(Object.values(p.seats)):null, roster=Object.entries(k.students).sort((a,b)=>byName(a[1],b[1]));
+  const uns=seated?roster.filter(([id])=>!seated.has(id)).length:0;
+  return `<div style="display:grid;gap:8px;align-content:start"><div class="field">Schülerliste ${esc(k.name)} · ${roster.length} Namen${uns?` · <b style="color:var(--mid)">${uns} ohne Platz</b>`:""}</div>
+    <div class="roster">${roster.map(([id,n])=>`<span class="pill ${seated&&!seated.has(id)?"unseated":""}">${esc(n)}<button type="button" data-rm="${k.id}|${id}" aria-label="${esc(n)} entfernen" title="Aus der Klasse entfernen (bisherige Stunden und Noten bleiben erhalten)">×</button></span>`).join("")||`<span class="hint">Noch keine Namen.</span>`}</div></div>`;
+}
+function renderEdit(app){
+  const p=P(), k=klassOf(p.gid), cid=G(p.gid).classId;
+  const others=Object.values(state.plans).filter(x=>x.id!==p.id && G(x.gid)?.active && G(x.gid)?.classId===cid);
+  app.innerHTML=`
+    <section class="panel">
+      <div><div class="h1">Sitzplan · ${esc(glabel(p.gid))}${p.room?` · Raum ${esc(p.room)}`:""}</div>
+        <p class="hint">Jede Lerngruppe hat pro Raum einen eigenen Sitzplan. Die Schülerliste gilt für die ganze Klasse ${esc(k.name)} in allen Fächern.</p></div>
+      <div class="row">
+        <label class="field">Reihen<input id="fRows" type="number" min="1" max="12" value="${p.rows}"></label>
+        <label class="field">Plätze pro Reihe<input id="fCols" type="number" min="1" max="14" value="${p.cols}"></label>
+        ${others.length?`<label class="field">Sitzordnung übernehmen von<select id="copyFrom"><option value="">– auswählen –</option>${others.map(x=>`<option value="${x.id}">${esc(glabel(x.gid))}${x.room?" · Raum "+esc(x.room):""}</option>`).join("")}</select></label>`:""}
+        <div class="spacer"></div>
+        <button class="btn" data-act="shuffle">Zufällig verteilen</button>
+        <button class="btn" data-act="fill">Freie Plätze auffüllen</button>
+      </div>
+      <div class="col2">${namesFormHTML(k)}${rosterHTML(k,p)}</div>
+      <p class="hint">Plätze per Auswahlliste besetzen oder belegte Tische auf einen anderen Tisch ziehen (tauscht die Plätze). „Kein Tisch“ markiert Gänge.</p>
+    </section>
+    <section class="room" aria-label="Sitzplan bearbeiten">${seatGridHTML(p,k,"edit")}</section>`;
+}
+
+/* Auswertung */
+function inRange(l){ return (!state.from || l.date>=state.from) && (!state.to || l.date<=state.to); }
+function aggregate(k, lessons){
+  const rows={};
+  const ensure=(sid,name)=>rows[sid] ||= {sid,name,p:0,o:0,m:0,present:0,lessons:[]};
+  Object.entries(k.students).forEach(([sid,n])=>ensure(sid,n));
+  lessons.forEach(l=>{
+    const absent=new Set(l.absent||[]);
+    const ids=new Set([...Object.keys(l.counts||{}), ...Object.keys(l.names||{})]);
+    ids.forEach(sid=>{
+      const r=ensure(sid, k.students[sid] || (l.names||{})[sid] || "?");
+      const v=(l.counts||{})[sid]||{};
+      K.forEach(x=>r[x]+=v[x]||0);
+      if(!absent.has(sid)) r.present++;
+      r.lessons.push({date:l.date, topic:l.topic, abs:absent.has(sid), p:v.p||0, o:v.o||0, m:v.m||0});
+    });
+  });
+  return Object.values(rows).map(r=>{ r.total=r.p+r.o+r.m; r.rate=r.present? r.total/r.present : 0; r.qual = r.total? (r.p - r.m)/r.total : null; return r; });
+}
+function renderStats(app){
+  const gid=state.cur.gid, k=klassOf(gid), all=lessonsOf(gid).slice().sort((a,b)=>(b.date+b.savedAt).localeCompare(a.date+a.savedAt));
+  const ls=all.filter(inRange);
+  let rows=aggregate(k, ls);
+  const {key,dir}=state.sort;
+  rows.sort((a,b)=> key==="name" ? dir*byName(a.name,b.name) : dir*((a[key]??-9)-(b[key]??-9)) || byName(a.name,b.name));
+  const maxT=Math.max(1,...rows.map(r=>r.total));
+  const th=(x,l,num)=>`<th class="${num?"num":""}" data-sort="${x}" aria-sort="${key===x?(dir>0?"ascending":"descending"):"none"}">${l}${key===x?(dir>0?" ▲":" ▼"):""}</th>`;
+  const tot=rows.reduce((t,r)=>(K.forEach(x=>t[x]+=r[x]),t),{p:0,o:0,m:0});
+  app.innerHTML=`
+    <div class="lessonbar">
+      <div><div class="h1">${esc(glabel(gid))} · Auswertung</div>
+        <div class="status"><b>${ls.length}</b> gespeicherte Stunden im Zeitraum · Die laufende Stunde zählt erst nach „Stunde abschließen“.</div></div>
+      <div class="spacer"></div>
+      <label class="field">Von<input type="date" id="fFrom" value="${state.from}"></label>
+      <label class="field">Bis<input type="date" id="fTo" value="${state.to}"></label>
+      <button class="btn" data-act="halfyear">Aktuelles Halbjahr</button>
+      <button class="btn" data-act="wholeyear">Schuljahr</button>
+      <button class="btn" data-act="csv">CSV exportieren</button>
+    </div>
+    <div class="col2">
+      <section class="card"><h2>Beteiligung pro Schüler</h2>
+        <div class="tablewrap"><table>
+          <thead><tr>${th("name","Name")}${th("p","+",1)}${th("o","o",1)}${th("m","–",1)}${th("total","Summe",1)}${th("present","Anwesend",1)}${th("rate","Ø / Std.",1)}${th("qual","Qualität",1)}<th>Verteilung</th></tr></thead>
+          <tbody>${rows.map(r=>`
+            <tr class="stud" data-exp="${r.sid}" aria-expanded="${state.expanded===r.sid}"><td><b>${esc(r.name)}</b>${k.students[r.sid]?"":` <span class="hint">(entfernt)</span>`}</td>
+              <td class="num" style="color:var(--plus)">${r.p}</td><td class="num" style="color:var(--mid)">${r.o}</td><td class="num" style="color:var(--minus)">${r.m}</td>
+              <td class="num"><b>${r.total}</b></td><td class="num">${r.present}/${ls.length}</td>
+              <td class="num">${r.present?r.rate.toFixed(1).replace(".",","):"–"}</td>
+              <td class="num">${r.qual===null?"–":(r.qual>0?"+":"")+r.qual.toFixed(2).replace(".",",")}</td>
+              <td><div class="stack" style="width:${Math.max(4,r.total/maxT*100)}%" title="+${r.p} o${r.o} –${r.m}">${K.map(x=>r[x]?`<span class="${x}" style="width:${r[x]/r.total*100}%"></span>`:"").join("")}</div></td></tr>
+            ${state.expanded===r.sid?`<tr><td class="detail" colspan="9"><div class="lessonChips">${r.lessons.sort((a,b)=>a.date.localeCompare(b.date)).map(x=>`<span class="lc ${x.abs?"abs":""}" title="${esc(x.topic||"")}">${fmtDate(x.date).slice(0,6)} ${x.abs?"abwesend":`<span style="color:var(--plus)">+${x.p}</span> <span style="color:var(--mid)">o${x.o}</span> <span style="color:var(--minus)">–${x.m}</span>`}</span>`).join("")||"Keine Stunden im Zeitraum."}</div></td></tr>`:""}`).join("")}
+          </tbody>
+          <tfoot><tr><td><b>Gesamt</b></td><td class="num">${tot.p}</td><td class="num">${tot.o}</td><td class="num">${tot.m}</td><td class="num"><b>${tot.p+tot.o+tot.m}</b></td><td colspan="4"></td></tr></tfoot>
+        </table></div>
+        <p class="hint">Ø / Std. = Beiträge pro anwesender Stunde. Qualität = (Anzahl + minus Anzahl –) geteilt durch alle Beiträge, von −1 bis +1. Zeile antippen zeigt die einzelnen Stunden.</p>
+      </section>
+      <section class="card"><h2>Gespeicherte Stunden</h2>
+        <div class="lessons">${all.map(l=>{ const s=Object.values(l.counts||{}).reduce((a,v)=>a+(v.p||0)+(v.o||0)+(v.m||0),0);
+          return `<div class="lesson" style="${inRange(l)?"":"opacity:.5"}"><div class="meta"><div><b>${fmtDate(l.date)}</b>${l.slot?" · "+esc(l.slot):""} · ${s} Beiträge</div><div>${esc(l.topic||"ohne Thema")}${l.room?" · Raum "+esc(l.room):""}${(l.absent||[]).length?` · ${(l.absent||[]).length} abwesend`:""}</div></div>
+          <button class="btn small danger" data-dellesson="${l.id}">${state.pendingDel===l.id?"Sicher?":"Löschen"}</button></div>`}).join("") || `<p class="hint">Noch keine Stunde gespeichert. Im Unterricht auf „Stunde abschließen“ tippen.</p>`}</div>
+      </section>
+    </div>`;
+}
+function exportCSV(){
+  const gid=state.cur.gid, k=klassOf(gid), ls=lessonsOf(gid).filter(inRange), rows=aggregate(k,ls).sort((a,b)=>byName(a.name,b.name));
+  const q=s=>`"${String(s).replace(/"/g,'""')}"`;
+  const dates=ls.slice().sort((a,b)=>a.date.localeCompare(b.date));
+  const head=["Name","Plus","Mittel","Minus","Summe","Anwesend","Stunden","Beitraege pro Stunde", ...dates.map(l=>fmtDate(l.date)+(l.topic?" "+l.topic:""))];
+  const lines=[head.map(q).join(";")];
+  rows.forEach(r=>{ const per=dates.map(l=>{ if((l.absent||[]).includes(r.sid)) return "abw."; const v=(l.counts||{})[r.sid]; return v?`+${v.p} o${v.o} -${v.m}`:""; });
+    lines.push([r.name,r.p,r.o,r.m,r.total,r.present,ls.length,r.present?r.rate.toFixed(2).replace(".",","):"",...per].map(q).join(";")); });
+  downloadFile(`Mitarbeit_${fileName(glabel(gid))}_${today()}.csv`, "﻿"+lines.join("\r\n"), "text/csv;charset=utf-8");
+}
+const fileName = s => s.replace(/[^\w\-äöüÄÖÜß ]/g,"").trim().replace(/\s+/g,"_");
+
+/* Noten */
+function schoolMonths(){ const c=state.cfg, out=[]; if(!c.start||!c.end) return out; let y=+c.start.slice(0,4), m=+c.start.slice(5,7); const end=c.end.slice(0,7);
+  for(let i=0;i<24;i++){ const s=`${y}-${pad(m)}`; if(s>end) break; out.push(s); m++; if(m>12){ m=1; y++; } } return out; }
+function renderGrades(app){
+  const gid=state.cur.gid, k=klassOf(gid), ob=!!k.ob, rounds=gradesOf(gid).slice().sort((a,b)=>a.date.localeCompare(b.date)), cm=monthOf(today());
+  const names={}; rounds.forEach(r=>Object.assign(names, r.names||{})); Object.assign(names, k.students);
+  const sids=Object.keys(names).filter(s=>k.students[s] || rounds.some(r=>r.values?.[s])).sort((a,b)=>byName(names[a],names[b]));
+  const av=(sid,f)=>avgFmt(rounds.filter(f).map(r=>gradeNum(r.values?.[sid],ob)), ob);
+  app.innerHTML=`
+    <div class="lessonbar">
+      <div><div class="h1">${esc(glabel(gid))} · Mündliche Noten</div>
+        <div class="status">${ob?"Punkte 0–15 (Oberstufe)":"Noten 1–6 mit Tendenz"} · Die App fragt am Ende jeder Stunde, solange im laufenden Monat noch keine Note eingetragen ist.</div></div>
+      <div class="spacer"></div>
+      <button class="btn" data-act="gradesCsv" ${rounds.length?"":"disabled"}>CSV exportieren</button>
+      <button class="btn primary" data-act="gradesNew">Noten eintragen</button>
+    </div>
+    <section class="card"><h2>Monate</h2><div class="months">${schoolMonths().map(mo=>{ const done=gradedIn(gid,mo);
+      return `<span class="tag ${done?"ok":mo<cm?"warn":mo===cm?"":""}" title="${monthName(mo)}">${monthShort(mo)} ${done?"✓":mo<=cm?"offen":""}</span>`; }).join("")}</div></section>
+    <section class="card"><h2>Notenliste</h2>
+      ${rounds.length?`<div class="tablewrap"><table>
+        <thead><tr><th>Name</th>${rounds.map(r=>`<th class="num"><button class="thbtn" data-editround="${r.id}" title="Bearbeiten">${fmtDate(r.date).slice(0,6)}</button></th>`).join("")}<th class="num">Ø 1. HJ</th><th class="num">Ø 2. HJ</th><th class="num">Ø Jahr</th></tr></thead>
+        <tbody>${sids.map(s=>`<tr><td><b>${esc(names[s])}</b>${k.students[s]?"":` <span class="hint">(entfernt)</span>`}</td>${rounds.map(r=>`<td class="num">${esc(r.values?.[s]||"")}</td>`).join("")}
+          <td class="num">${av(s,r=>inHalf(r.date,1))}</td><td class="num">${av(s,r=>inHalf(r.date,2))}</td><td class="num"><b>${av(s,()=>true)}</b></td></tr>`).join("")}</tbody>
+      </table></div><p class="hint">Datum in der Kopfzeile antippen, um eine Eintragung zu ändern oder zu löschen.${ob?"":" Für den Durchschnitt zählt 2+ als 1,7 und 2- als 2,3."}</p>`
+      :`<p class="hint">Noch keine mündlichen Noten eingetragen.</p>`}
+    </section>`;
+}
+function exportGradesCSV(){
+  const gid=state.cur.gid, k=klassOf(gid), ob=!!k.ob, rounds=gradesOf(gid).slice().sort((a,b)=>a.date.localeCompare(b.date));
+  const names={}; rounds.forEach(r=>Object.assign(names, r.names||{})); Object.assign(names, k.students);
+  const sids=Object.keys(names).sort((a,b)=>byName(names[a],names[b])), q=s=>`"${String(s).replace(/"/g,'""')}"`;
+  const av=(sid,f)=>avgFmt(rounds.filter(f).map(r=>gradeNum(r.values?.[sid],ob)), ob);
+  const lines=[["Name",...rounds.map(r=>fmtDate(r.date)),"Schnitt 1. HJ","Schnitt 2. HJ","Schnitt Jahr"].map(q).join(";")];
+  sids.forEach(s=>lines.push([names[s],...rounds.map(r=>r.values?.[s]||""),av(s,r=>inHalf(r.date,1)),av(s,r=>inHalf(r.date,2)),av(s,()=>true)].map(q).join(";")));
+  downloadFile(`Noten_${fileName(glabel(gid))}_${today()}.csv`, "﻿"+lines.join("\r\n"), "text/csv;charset=utf-8");
+}
+
+/* ---------- Einrichtung / Schuljahr ---------- */
+const STEPS=[["Schuljahr",stepYear],["Ferien",stepFerien],["Fächer",stepSubjects],["Klassen",stepClasses],["Zuordnung",stepMatrix],["Zeitfenster",stepSlots],["Stundenplan",stepTT]];
+function renderSetup(app){
+  const s=state.step, first=!state.cfg.setupDone, last=STEPS.length-1;
+  app.innerHTML=`<section class="panel setupPanel">
+    ${first?`<div><div class="h1">Schuljahr einrichten</div><p class="hint">Einmalig: Schuljahr, Ferien, Fächer, Klassen und Stundenplan festlegen. Danach zeigt die App automatisch die Klasse, die du gerade laut Stundenplan unterrichtest. Alles lässt sich später unter „Schuljahr“ ändern.</p></div>`
+      :`<div class="row"><div class="h1">Schuljahr ${esc(state.cfg.name)}</div><div class="spacer"></div><button class="btn primary" data-act="setupDone">Fertig</button></div>`}
+    <div class="steps">${STEPS.map(([n],i)=>`<button class="step ${i===s?"on":""}" data-step="${i}" ${first&&i>state.maxStep?"disabled":""}>${i+1}. ${n}</button>`).join("")}</div>
+    <div class="stepBody">${STEPS[s][1]()}</div>
+    <p class="err" id="stepErr"></p>
+    <div class="actions">${s>0?`<button class="btn" data-act="stepPrev">Zurück</button>`:""}<span class="spacer"></span>
+      ${s<last?`<button class="btn primary" data-act="stepNext">Weiter</button>`:`<button class="btn primary" data-act="setupDone">${first?"Fertig – los geht’s":"Fertig"}</button>`}</div>
+  </section>`;
+}
+function validate(s){
+  const c=state.cfg;
+  if(s===0){ if(!c.land) return "Bitte ein Bundesland wählen."; if(!c.start||!c.end||c.start>=c.end) return "Bitte ersten und letzten Schultag prüfen."; if(c.half && (c.half<=c.start||c.half>=c.end)) return "Der Beginn des 2. Halbjahres muss innerhalb des Schuljahres liegen."; }
+  if(s===1){ const bad=c.ferien.find(f=>!f.from||!f.to||f.to<f.from); if(bad) return `Bitte die Daten bei „${bad.name||"Ferien"}“ prüfen.`; }
+  if(s===2 && !c.subjects.length) return "Bitte mindestens ein Fach anlegen.";
+  if(s===3 && !Object.keys(state.classes).length) return "Bitte mindestens eine Klasse anlegen.";
+  if(s===4 && !activeGroups().length) return "Bitte mindestens eine Klasse einem Fach zuordnen.";
+  if(s===5){ if(!c.slots.length) return "Bitte mindestens ein Zeitfenster anlegen."; if(c.slots.some(x=>!x.from||!x.to||x.to<=x.from)) return "Bitte die Uhrzeiten der Zeitfenster prüfen (Ende nach Beginn)."; if(c.ab.on && !c.ab.ref) return "Bitte eine Bezugswoche für die A/B-Wochen angeben."; }
+  return "";
+}
+function stepYear(){
+  const c=state.cfg;
+  return `<div class="row"><label class="field">Bezeichnung<input data-cfg="name" value="${esc(c.name)}" style="width:140px"></label>
+      <label class="field">Bundesland<select data-cfg="land"><option value="">– bitte wählen –</option>${Object.entries(LANDS).map(([k,v])=>`<option value="${k}" ${c.land===k?"selected":""}>${v}</option>`).join("")}</select></label></div>
+    <div class="row"><label class="field">Erster Schultag<input type="date" data-cfg="start" value="${c.start}"></label>
+      <label class="field">Beginn 2. Halbjahr<input type="date" data-cfg="half" value="${c.half||""}"></label>
+      <label class="field">Letzter Schultag<input type="date" data-cfg="end" value="${c.end}"></label></div>
+    <p class="hint">Das Bundesland bestimmt die gesetzlichen Feiertage, die automatisch übernommen werden. Der Halbjahresbeginn wird für die Halbjahres-Durchschnitte der Noten und die Auswertung genutzt.</p>`;
+}
+function stepFerien(){
+  const c=state.cfg, hm=holidayMap(), fer=c.ferien.map((f,i)=>({...f,i})).sort((a,b)=>(a.from||"9").localeCompare(b.from||"9"));
+  const quick=["Herbstferien","Weihnachtsferien","Winterferien","Osterferien","Pfingstferien","Sommerferien","Beweglicher Ferientag"];
+  return `<p class="hint">Trage die Ferien aus dem Schulkalender deines Bundeslandes ein, außerdem bewegliche Ferientage und schulfreie Tage (z. B. pädagogischer Tag). An diesen Tagen zeigt die App keinen Unterricht. Für einen einzelnen Tag „von“ und „bis“ gleich setzen.</p>
+    <div class="list">${fer.map(f=>`<div class="li"><input data-fer="${f.i}" data-fk="name" value="${esc(f.name)}" placeholder="Bezeichnung" style="width:200px">
+      <label class="field">von<input type="date" data-fer="${f.i}" data-fk="from" value="${f.from||""}"></label>
+      <label class="field">bis<input type="date" data-fer="${f.i}" data-fk="to" value="${f.to||""}"></label>
+      <span class="spacer"></span><button class="btn small danger" data-act="ferDel" data-i="${f.i}">Entfernen</button></div>`).join("")||`<p class="hint">Noch keine Ferien eingetragen.</p>`}</div>
+    <div class="chips"><span class="hint">Hinzufügen:</span>${quick.map(q=>`<button class="btn small" data-act="ferAdd" data-name="${q}">+ ${q}</button>`).join("")}</div>
+    <hr class="sep"><b>Gesetzliche Feiertage ${c.land?`(${LANDS[c.land]})`:""} im Schuljahr</b>
+    ${c.land?`<div class="chips">${Object.entries(hm).sort().filter(([d])=>{const w=parseD(d).getDay();return w>0&&w<6;}).map(([d,n])=>`<span class="tag">${fmtDate(d)} ${esc(n)}</span>`).join("")||`<span class="hint">Keine Feiertage an Schultagen.</span>`}</div><p class="hint">Nur Feiertage, die auf einen Wochentag fallen. Regionale Feiertage (z. B. Fronleichnam in Teilen Sachsens und Thüringens, Augsburger Friedensfest) bitte oben als freien Tag eintragen.</p>`
+      :`<p class="hint">Bitte in Schritt 1 ein Bundesland wählen.</p>`}`;
+}
+function groupData(g){ return lessonsOf(g.id).length + gradesOf(g.id).length; }
+function stepSubjects(){
+  const c=state.cfg;
+  return `<form data-form="subjAdd" class="row"><label class="field">Neues Fach<input name="n" placeholder="z. B. Mathematik" style="width:220px"></label><button class="btn primary">Hinzufügen</button></form>
+    <div class="list">${c.subjects.map(s=>{ const n=Object.values(state.groups).filter(g=>g.subjectId===s.id).reduce((a,g)=>a+groupData(g),0);
+      return `<div class="li"><button class="dot" style="background:${s.color}" data-act="subjColor" data-id="${s.id}" title="Farbe ändern" aria-label="Farbe ändern"></button>
+      <input data-subj="${s.id}" value="${esc(s.name)}" style="width:220px"><span class="spacer"></span>
+      <button class="btn small danger" data-act="subjDel" data-id="${s.id}">${state.pendingDel===s.id?`Wirklich löschen?${n?` (${n} Einträge gehen verloren)`:""}`:"Löschen"}</button></div>`; }).join("")||`<p class="hint">Noch keine Fächer.</p>`}</div>
+    <p class="hint">Die Farbe hilft im Stundenplan und in der Tagesübersicht. Antippen wechselt die Farbe.</p>`;
+}
+function stepClasses(){
+  const cls=Object.values(state.classes).sort((a,b)=>byName(a.name,b.name));
+  return `<form data-form="clsAdd" class="row"><label class="field">Neue Klasse / Kurs<input name="n" placeholder="z. B. 7b oder Q1 LK" style="width:220px"></label><button class="btn primary">Hinzufügen</button></form>
+    ${state.legacy.length?`<div class="notice warn">Aus der bisherigen Version übernommen: ${state.legacy.map(L=>`<b>${esc(state.classes[L.classId]?.name||"?")}</b>`).join(", ")}. Sitzplan und gespeicherte Stunden gehen an das erste Fach, das du der Klasse im nächsten Schritt zuordnest.</div>`:""}
+    <div class="list">${cls.map(k=>{ const n=Object.values(state.groups).filter(g=>g.classId===k.id).reduce((a,g)=>a+groupData(g),0);
+      return `<div class="li"><input data-cls="${k.id}" data-ck="name" value="${esc(k.name)}" style="width:160px">
+      <label class="check" style="align-items:center"><input type="checkbox" data-cls="${k.id}" data-ck="ob" ${k.ob?"checked":""}> Oberstufe (Punkte 0–15)</label>
+      <span class="spacer"></span><button class="btn small" data-act="clsStudents" data-id="${k.id}">Schüler (${Object.keys(k.students).length})</button>
+      <button class="btn small danger" data-act="clsDel" data-id="${k.id}">${state.pendingDel===k.id?`Wirklich löschen?${n?` (${n} Einträge gehen verloren)`:""}`:"Löschen"}</button></div>`; }).join("")||`<p class="hint">Noch keine Klassen.</p>`}</div>
+    <p class="hint">Ohne Häkchen bei „Oberstufe“ werden Noten von 1 bis 6 mit Tendenz (2+, 2, 2-) vergeben. Schülernamen kannst du jetzt oder später im Reiter „Sitzplan“ eintragen. Tipp: Kürzel statt Klarnamen verwenden und die Verarbeitung von Schülerdaten mit der Schulleitung abstimmen.</p>`;
+}
+function stepMatrix(){
+  const c=state.cfg, cls=Object.values(state.classes).sort((a,b)=>byName(a.name,b.name));
+  const has=(cid,sid)=>Object.values(state.groups).some(g=>g.classId===cid && g.subjectId===sid && g.active);
+  return `<p class="hint">Welches Fach unterrichtest du in welcher Klasse? Jedes Häkchen ergibt eine Lerngruppe (z. B. „7b · Mathe“) mit eigener Mitarbeit, eigenen Noten und eigenen Sitzplänen.</p>
+    <div class="tablewrap"><table class="matrix"><thead><tr><th>Klasse</th>${c.subjects.map(s=>`<th style="border-bottom:3px solid ${s.color}">${esc(s.name)}</th>`).join("")}</tr></thead>
+    <tbody>${cls.map(k=>`<tr><td><b>${esc(k.name)}</b></td>${c.subjects.map(s=>`<td><input type="checkbox" data-mx="${k.id}|${s.id}" ${has(k.id,s.id)?"checked":""} aria-label="${esc(k.name)} ${esc(s.name)}"></td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <p class="hint">Entfernst du ein Häkchen, bleiben bereits erfasste Stunden und Noten gespeichert und kommen zurück, wenn du es wieder setzt.</p>`;
+}
+function stepSlots(){
+  const c=state.cfg, ab=c.ab;
+  return `<p class="hint">Lege die Unterrichtsstunden mit Uhrzeit fest. Pausen ergeben sich aus den Lücken.</p>
+    <div class="list">${c.slots.map((s,i)=>`<div class="li"><b style="width:56px">${i+1}. Std.</b>
+      <label class="field">Beginn<input type="time" data-slot="${s.id}" data-sk="from" value="${s.from}"></label>
+      <label class="field">Ende<input type="time" data-slot="${s.id}" data-sk="to" value="${s.to}"></label>
+      <span class="spacer"></span><button class="btn small danger" data-act="slotDel" data-id="${s.id}">Entfernen</button></div>`).join("")}</div>
+    <div class="row"><button class="btn" data-act="slotAdd">+ Stunde anhängen</button></div>
+    <hr class="sep">
+    <label class="check" style="font-size:15px;color:var(--ink)"><input type="checkbox" data-ab="on" ${ab.on?"checked":""}> <b>Es gibt A/B-Wochen</b> (der Stundenplan wechselt wöchentlich)</label>
+    ${ab.on?`<div class="row"><label class="field">Die Woche vom<input type="date" data-ab="ref" value="${ab.ref||""}"></label>
+      <label class="field">ist eine<select data-ab="refIs"><option value="A" ${ab.refIs==="A"?"selected":""}>A-Woche</option><option value="B" ${ab.refIs==="B"?"selected":""}>B-Woche</option></select></label></div>
+      <label class="check"><input type="checkbox" data-ab="skip" ${ab.skip?"checked":""}> Ferienwochen zählen nicht mit (nach den Ferien geht es mit der Woche weiter, die vor den Ferien als nächste dran gewesen wäre)</label>
+      <p class="hint">Kontrolle: diese Woche (${fmtDate(mondayOf(today()))}) ist eine <b>${weekAB(today())}-Woche</b>, nächste Woche eine <b>${weekAB(iso(addDays(new Date(),7)))}-Woche</b>.</p>`:""}`;
+}
+function stepTT(){
+  const c=state.cfg, wk=c.ab.on?state.ttWeek:"A", tt=c.tt[wk] ||= {}, gs=activeGroups();
+  return `<p class="hint">Wähle für jede Stunde die Lerngruppe und trage den Raum ein. Freistunden einfach leer lassen. Gleiche Lerngruppe im gleichen Raum direkt hintereinander gilt als Doppelstunde.</p>
+    ${c.ab.on?`<div class="row"><div class="tabs">${["A","B"].map(w=>`<button data-act="ttWeek" data-w="${w}" aria-pressed="${wk===w}">${w}-Woche</button>`).join("")}</div>
+      <button class="btn small" data-act="ttCopy">${wk}-Woche in die ${wk==="A"?"B":"A"}-Woche kopieren</button></div>`:""}
+    <datalist id="roomList">${allRooms().map(r=>`<option value="${esc(r)}">`).join("")}</datalist>
+    <div class="tablewrap"><table class="tt"><thead><tr><th class="time">Zeit</th>${[1,2,3,4,5].map(d=>`<th>${WDL[d]}</th>`).join("")}</tr></thead>
+    <tbody>${c.slots.map((s,i)=>`<tr><th class="time">${i+1}. Std.<br><span class="hint">${s.from}–${s.to}</span></th>${[1,2,3,4,5].map(d=>{ const key=`${d}_${s.id}`, cell=tt[key]||{}, bad=cell.gid && !G(cell.gid)?.active;
+      return `<td><div class="ttcell" style="--c:${cell.gid&&!bad?subjColor(cell.gid):"transparent"}">
+        <select data-tt="${key}" data-tk="gid" aria-label="${WDL[d]} ${i+1}. Stunde"><option value="">–</option>${gs.map(g=>`<option value="${g.id}" ${cell.gid===g.id?"selected":""}>${esc(glabel(g.id))}</option>`).join("")}${bad?`<option selected value="${cell.gid}">(nicht mehr zugeordnet)</option>`:""}</select>
+        ${cell.gid?`<input data-tt="${key}" data-tk="room" value="${esc(cell.room||"")}" placeholder="Raum" list="roomList" aria-label="Raum">`:""}</div></td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+function finishSetup(){
+  for(let i=0;i<STEPS.length;i++){ const e=validate(i); if(e){ state.step=i; state.maxStep=Math.max(state.maxStep,i); render(); $("#stepErr").textContent=e; return; } }
+  state.cfg.setupDone=true; resolveLegacy(); persist(true);
+  state.view="today"; state.lastKey=undefined; state.pendingDel=null; tick(true); render(); window.scrollTo(0,0);
+}
+function delGroupData(g){ Object.values(state.plans).forEach(p=>{ if(p.gid===g.id) delete state.plans[p.id]; }); LS.del("mb.lessons."+g.id); LS.del("grades."+g.id); delete state.lessons[g.id]; delete state.grades[g.id]; delete state.groups[g.id];
+  ["A","B"].forEach(w=>{ const tt=state.cfg.tt[w]||{}; for(const k in tt) if(tt[k]?.gid===g.id) delete tt[k]; }); }
+
+/* ---------- Dialoge ---------- */
+function toast(t){ const d=document.createElement("div"); d.className="toast"; d.textContent=t; document.body.append(d); setTimeout(()=>d.remove(),2400); }
+function closeDialog(){ $("#layer").innerHTML=""; state.studDlg=null; }
+function dialogEndLesson(){
+  const p=P(), k=klassOf(p.gid), t=sumCurrent(p), n=t.p+t.o+t.m;
+  const b=blocksFor(today()).find(b=>b.gid===p.gid && b.room===p.room && toMin(b.from)-10<=nowMin());
+  const needGrade=!gradedIn(p.gid, monthOf(today()));
+  $("#layer").innerHTML=`<div class="overlay"><form class="dialog" id="dlgLesson">
+    <h2>Stunde abschließen</h2>
+    <p class="hint"><b>${esc(glabel(p.gid))}</b>${p.room?` · Raum ${esc(p.room)}`:""}${b?` · ${slotLabel(b)}`:""}<br>Diese Stunde hat <b>${n}</b> Beiträge (+${t.p} · o${t.o} · –${t.m}). Beim Speichern wird alles festgehalten und die Zähler stehen wieder auf 0.</p>
+    <label class="field">Datum<input type="date" id="dDate" value="${today()}" required></label>
+    <label class="field">Thema (optional)<input id="dTopic" placeholder="z. B. Gedichtanalyse"></label>
+    ${needGrade?`<p class="hint">Danach fragt die App nach den mündlichen Noten für ${MONTHS[new Date().getMonth()]}, weil für diesen Monat noch keine eingetragen sind.</p>`:""}
+    <div class="actions"><button type="button" class="btn danger" id="dDiscard">${n?"Verwerfen":"Zurücksetzen"}</button><span class="spacer"></span>
+      <button type="button" class="btn" id="dCancel">Abbrechen</button><button class="btn primary">Speichern</button></div></form></div>`;
+  $("#dCancel").onclick=closeDialog;
+  let armed=false;
+  $("#dDiscard").onclick=e=>{ if(n && !armed){ armed=true; e.target.textContent="Wirklich verwerfen?"; return; } resetPlan(p); closeDialog(); toast("Zähler zurückgesetzt"); };
+  $("#dlgLesson").onsubmit=e=>{
+    e.preventDefault();
+    const counts={}; Object.entries(p.current||{}).forEach(([sid,v])=>{ if((v.p||0)+(v.o||0)+(v.m||0)) counts[sid]={p:v.p||0,o:v.o||0,m:v.m||0}; });
+    const names={}; Object.values(p.seats).filter(s=>k.students[s]).forEach(s=>names[s]=k.students[s]); Object.keys(counts).forEach(s=>names[s]=k.students[s]||"?");
+    const date=$("#dDate").value||today();
+    const l={ id:uid8("l"), gid:p.gid, room:p.room, slot:b?slotLabel(b):"", date, topic:$("#dTopic").value.trim(), savedAt:new Date().toISOString(), counts, names, absent:Object.keys(p.absent||{}).filter(s=>p.absent[s]) };
+    lessonsOf(p.gid).push(l); saveLessons(p.gid);
+    resetPlan(p); closeDialog(); toast(`Stunde vom ${fmtDate(date)} gespeichert`);
+    if(!gradedIn(p.gid, monthOf(date))) dialogGrades(p.gid, {date, fromEnd:true});
+  };
+}
+function resetPlan(p){ p.current={}; p.absent={}; state.undo=[]; persist(true); render(); }
+function dialogGrades(gid, opts={}){
+  const k=klassOf(gid), ob=!!k.ob, list=ob?GR_OB:GR_SI, all=gradesOf(gid);
+  const ex=opts.roundId ? all.find(r=>r.id===opts.roundId) : null;
+  const date=ex?.date || opts.date || today(), month=monthOf(date);
+  const ls=lessonsOf(gid).filter(l=>monthOf(l.date)===month);
+  const rows=aggregate(k, ls).filter(r=>k.students[r.sid] || ex?.values?.[r.sid]).sort((a,b)=>byName(a.name,b.name));
+  const prev=all.filter(r=>r.id!==ex?.id && r.date<date).sort((a,b)=>b.date.localeCompare(a.date));
+  const lastOf=sid=>{ for(const r of prev) if(r.values?.[sid]) return r.values[sid]; return ""; };
+  $("#layer").innerHTML=`<div class="overlay"><form class="dialog wide" id="dlgGrades">
+    <h2>Mündliche Noten · ${esc(glabel(gid))}</h2>
+    <p class="hint">${opts.fromEnd?`Für <b>${monthName(month)}</b> ist noch keine mündliche Note eingetragen. `:""}${ob?"Punkte 0–15.":"Noten 1–6 mit Tendenz."} Zur Orientierung steht daneben die Mitarbeit aus ${monthName(month)} (${ls.length} gespeicherte Stunde${ls.length===1?"":"n"}).</p>
+    <label class="field" style="max-width:200px">Datum der Notengebung<input type="date" id="gDate" value="${date}"></label>
+    <div class="tablewrap"><table class="gtable"><thead><tr><th>Name</th><th class="num">+</th><th class="num">o</th><th class="num">–</th><th class="num">Anwesend</th><th class="num">Ø / Std.</th><th class="num">Letzte Note</th><th>Note</th></tr></thead>
+      <tbody>${rows.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td class="num" style="color:var(--plus)">${r.p}</td><td class="num" style="color:var(--mid)">${r.o}</td><td class="num" style="color:var(--minus)">${r.m}</td>
+        <td class="num">${r.present}/${ls.length}</td><td class="num">${r.present?r.rate.toFixed(1).replace(".",","):"–"}</td><td class="num">${esc(lastOf(r.sid))||"–"}</td>
+        <td><select data-g="${r.sid}" aria-label="Note ${esc(r.name)}"><option value="">–</option>${list.map(g=>`<option ${ex?.values?.[r.sid]===g?"selected":""}>${g}</option>`).join("")}</select></td></tr>`).join("")||`<tr><td colspan="8" class="hint">Die Klasse hat noch keine Schüler.</td></tr>`}</tbody></table></div>
+    <p class="err" id="gErr"></p>
+    <div class="actions">${ex?`<button type="button" class="btn danger" id="gDel">Eintragung löschen</button>`:""}<span class="spacer"></span>
+      ${opts.fromEnd?`<button type="button" class="btn" id="gLater">Später (nächste Stunde)</button>`:`<button type="button" class="btn" id="gCancel">Abbrechen</button>`}
+      <button class="btn primary">Noten speichern</button></div></form></div>`;
+  ($("#gLater")||$("#gCancel")).onclick=()=>{ closeDialog(); if(opts.fromEnd) toast("Die App fragt am Ende der nächsten Stunde erneut"); };
+  if(ex){ let armed=false; $("#gDel").onclick=e=>{ if(!armed){ armed=true; e.target.textContent="Wirklich löschen?"; return; } state.grades[gid]=all.filter(r=>r.id!==ex.id); saveGrades(gid); closeDialog(); render(); toast("Eintragung gelöscht"); }; }
+  $("#dlgGrades").onsubmit=e=>{ e.preventDefault();
+    const values={}; $$("select[data-g]").forEach(s=>{ if(s.value) values[s.dataset.g]=s.value; });
+    if(!Object.keys(values).length){ $("#gErr").textContent="Bitte mindestens eine Note eintragen oder „Später“ wählen."; return; }
+    const d=$("#gDate").value||date, names={}; Object.keys(values).forEach(s=>names[s]=k.students[s]||ex?.names?.[s]||"?");
+    if(ex) Object.assign(ex,{date:d, month:monthOf(d), values, names, savedAt:new Date().toISOString()});
+    else all.push({id:uid8("n"), date:d, month:monthOf(d), values, names, savedAt:new Date().toISOString()});
+    saveGrades(gid); closeDialog(); render(); toast(`${Object.keys(values).length} Noten gespeichert`); };
+}
+function dialogStudents(cid){
+  const k=state.classes[cid]; state.studDlg=cid;
+  $("#layer").innerHTML=`<div class="overlay"><div class="dialog wide"><h2>Schüler · ${esc(k.name)}</h2>
+    <div class="col2">${namesFormHTML(k)}${rosterHTML(k,null)}</div>
+    <div class="actions"><button class="btn primary" data-act="closeDlg">Fertig</button></div></div></div>`;
+}
+function rerenderStudents(){ if(state.studDlg) dialogStudents(state.studDlg); else render(); }
+
+/* ---------- Datensicherung ---------- */
+function backupData(){ flushCore(); const d=JSON.parse(JSON.stringify(LS.data)); delete d["mb.lastBackup"]; delete d["mb.dirty"]; return {app:"mitarbeit-sitzplan", version:2, exported:new Date().toISOString(), data:d}; }
+async function doBackup(){
+  try{
+    const e=await encryptWith(KEY, backupData());
+    downloadFile(`Mitarbeit_Sicherung_verschluesselt_${today()}.json`, JSON.stringify({app:"mitarbeit-sitzplan",encrypted:true,v:2,salt:META.salt,iter:META.iter,...e}), "application/json");
+    LS.set("mb.lastBackup", new Date().toISOString()); LS.set("mb.dirty", false);
+    toast("Verschlüsselte Sicherung erstellt"); if(state.view!=="setup") render();
+  }catch(err){ toast("Sicherung konnte nicht erstellt werden"); }
+}
+let pendingImport=null;
+async function importBackup(text, pw){
+  let d; try{ d=JSON.parse(text); }catch(e){ toast("Die Datei ist keine gültige Sicherung."); return; }
+  if(d?.app!=="mitarbeit-sitzplan"){ toast("Diese Datei stammt nicht aus diesem Tool."); return; }
+  if(d.encrypted){
+    let plain=null;
+    if(d.salt===META.salt && d.iter===META.iter){ try{ plain=await decryptWith(KEY,d.iv,d.ct); }catch(e){} }
+    if(!plain && pw){ try{ plain=await decryptWith(await deriveKey(pw,d.salt,d.iter||ITER),d.iv,d.ct); }catch(e){ $("#bkErr").textContent="Passwort passt nicht zu dieser Sicherung."; return; } }
+    if(!plain){ pendingImport=text; $("#bkPwRow").hidden=false; $("#bkErr").textContent="Diese Sicherung wurde mit einem anderen Passwort erstellt. Bitte dieses Passwort eingeben."; $("#bkPw").focus(); return; }
+    d=plain;
+  }
+  pendingImport=null;
+  if(d.version===2 && d.data){
+    const box=$("#bkConfirm"); box.hidden=false;
+    box.innerHTML=`<span>Diese Sicherung vom <b>${new Date(d.exported).toLocaleString("de-DE")}</b> ersetzt <b>alle</b> Daten auf diesem Gerät.</span><button class="btn danger" id="bkReplace">Alle Daten ersetzen</button>`;
+    $("#bkReplace").onclick=()=>{ const lb=LS.data["mb.lastBackup"]; LS.data=JSON.parse(JSON.stringify(d.data)); if(lb) LS.data["mb.lastBackup"]=lb; scheduleSeal();
+      loadState(); closeDialog(); state.cur=null; state.lastKey=undefined;
+      if(!state.cfg.setupDone){ state.view="setup"; state.step=0; } else { state.view="today"; tick(true); }
+      render(); toast("Sicherung geladen"); };
+    return;
+  }
+  if(!Array.isArray(d.classes)){ toast("Die Sicherung enthält keine Klassen."); return; }
+  const n=migrateV1(d.classes, d.lessons||{}); persist(true);
+  closeDialog(); state.view="setup"; state.step=3; state.maxStep=Math.max(state.maxStep,4); render();
+  toast(`${n} Klasse(n) aus alter Sicherung übernommen – bitte Fächern zuordnen`);
+}
+function wipeAll(){ KEY=null; clearTimeout(sealTimer); try{ localStorage.removeItem(VKEY); }catch(e){} location.reload(); }
+async function lockNow(){ flushCore(); await seal(); KEY=null; LS.data={}; location.reload(); }
+function dialogBackup(){
+  const last=LS.get("mb.lastBackup", null);
+  $("#layer").innerHTML=`<div class="overlay"><div class="dialog" role="dialog" aria-labelledby="bkT">
+    <h2 id="bkT">Sicherung &amp; Passwort</h2>
+    <p class="hint">Alle Daten liegen verschlüsselt nur auf diesem Gerät. Sicherungsdateien sind mit deinem Passwort verschlüsselt. Auf dem iPad öffnet sich beim Sichern das Teilen-Menü: „In Dateien sichern“ wählen (z. B. iCloud Drive).</p>
+    <p class="hint">Letzte Sicherung: <b>${last?new Date(last).toLocaleString("de-DE"):"noch keine"}</b></p>
+    <div class="row"><button class="btn primary" id="bkSave">Sicherung erstellen</button>
+      <label class="btn" style="display:inline-flex;align-items:center">Sicherung laden …<input type="file" id="bkFile" accept=".json,application/json" hidden></label></div>
+    <form class="row" id="bkPwRow" hidden><label class="field" style="flex:1">Passwort der Sicherung<input type="password" id="bkPw" autocomplete="off"></label><button class="btn">Entschlüsseln</button></form>
+    <div class="notice warn" id="bkConfirm" hidden></div>
+    <p class="err" id="bkErr"></p>
+    <hr class="sep">
+    <form id="pwForm" style="display:grid;gap:8px">
+      <b>Passwort ändern</b>
+      <label class="field">Aktuelles Passwort<input type="password" id="pwOld" autocomplete="current-password"></label>
+      <label class="field">Neues Passwort (mind. 8 Zeichen)<input type="password" id="pwNew" autocomplete="new-password"></label>
+      <label class="field">Neues Passwort wiederholen<input type="password" id="pwNew2" autocomplete="new-password"></label>
+      <p class="err" id="pwErr"></p>
+      <div class="row"><button class="btn">Passwort ändern</button></div>
+      <p class="hint">Ältere Sicherungsdateien bleiben mit dem alten Passwort verschlüsselt.</p>
+    </form>
+    <hr class="sep">
+    <div class="actions"><button class="btn danger" id="bkWipe">Alle Daten auf diesem Gerät löschen</button><span class="spacer"></span><button class="btn" id="bkClose">Schließen</button></div>
+  </div></div>`;
+  $("#bkClose").onclick=closeDialog;
+  $("#bkSave").onclick=doBackup;
+  $("#bkFile").onchange=e=>{ const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>importBackup(r.result); r.readAsText(f); };
+  $("#bkPwRow").onsubmit=e=>{ e.preventDefault(); if(pendingImport) importBackup(pendingImport, $("#bkPw").value); };
+  $("#pwForm").onsubmit=async e=>{ e.preventDefault(); const err=$("#pwErr");
+    const o=$("#pwOld").value, n=$("#pwNew").value, n2=$("#pwNew2").value;
+    if(n.length<8){ err.textContent="Das neue Passwort muss mindestens 8 Zeichen haben."; return; }
+    if(n!==n2){ err.textContent="Die neuen Passwörter stimmen nicht überein."; return; }
+    err.textContent="Wird geprüft …";
+    const v=readVault();
+    try{ await decryptWith(await deriveKey(o,v.salt,v.iter),v.iv,v.ct); }catch(_){ err.textContent="Das aktuelle Passwort ist falsch."; return; }
+    const salt=newSalt(); KEY=await deriveKey(n,salt,ITER); META={salt,iter:ITER}; await seal();
+    closeDialog(); toast("Passwort geändert"); };
+  let armed=false; $("#bkWipe").onclick=e=>{ if(!armed){ armed=true; e.target.textContent="Wirklich alles löschen? Nochmal tippen"; return; } wipeAll(); };
+}
+
+/* ---------- Automatik nach Stundenplan ---------- */
+function openCtx(gid, room, view){
+  const a=activeBlock();
+  state.cur={gid, room}; state.auto=!!(a && a.gid===gid && a.room===room); state.pendingAuto=null;
+  state.undo=[]; state.expanded=null; state.pendingDel=null;
+  if(view) state.view=view;
+  render(); window.scrollTo(0,0);
+}
+function tick(force){
+  if(!state.ready || !state.cfg?.setupDone || state.view==="setup") return;
+  const a=activeBlock(), key=a?a.key:"none";
+  if(key!==state.lastKey || force){
+    const first=state.lastKey===undefined; state.lastKey=key;
+    if(a){
+      const busy=$("#layer").innerHTML!=="";
+      if(first || ((state.view==="lesson"||state.view==="today") && !busy)){
+        state.cur={gid:a.gid, room:a.room}; state.auto=true; state.undo=[]; state.pendingAuto=null;
+        if(first || state.view==="today") state.view="lesson";
+        render();
+      } else { state.pendingAuto=a; toast(`Laut Stundenplan jetzt: ${glabel(a.gid)} – unter „Unterricht“`); }
+      return;
+    }
+  }
+  if((state.view==="today"||state.view==="lesson") && !$("#layer").innerHTML && !document.activeElement?.matches?.("input,textarea,select")) render();
+}
+
+/* ---------- Ereignisse ---------- */
+document.addEventListener("click", e=>{
+  const t=e.target.closest("button, tr.stud, th[data-sort]"); if(!t || t.disabled) return;
+  const d=t.dataset, id=t.id;
+  const tabs={tabToday:"today",tabLesson:"lesson",tabEdit:"edit",tabStats:"stats",tabGrades:"grades"};
+  if(tabs[id]){ const v=tabs[id];
+    if(state.pendingAuto && (v==="lesson"||v==="today")){ const a=state.pendingAuto; state.pendingAuto=null; state.cur={gid:a.gid,room:a.room}; state.auto=true; state.undo=[]; }
+    if(!state.cfg.setupDone){ toast("Bitte zuerst die Einrichtung abschließen"); return; }
+    state.view=v; state.pendingDel=null; render(); window.scrollTo(0,0); return; }
+  if(id==="setBtn"){ state.view="setup"; state.pendingDel=null; render(); window.scrollTo(0,0); return; }
+  if(id==="backupBtn") return dialogBackup();
+  if(id==="lockBtn") return lockNow();
+  if(d.step!==undefined){ state.step=+d.step; state.pendingDel=null; render(); return; }
+  if(d.open){ const [gid,...r]=d.open.split("|"); return openCtx(gid, r.join("|"), "lesson"); }
+  if(d.opengrades){ return openCtx(d.opengrades, preferredRoom(d.opengrades), "grades"); }
+  if(d.editround){ return dialogGrades(state.cur.gid, {roundId:d.editround}); }
+  const p=state.cur && state.view!=="setup" ? P() : null;
+  if(d.rate && p){
+    const sid=d.sid, k=d.rate;
+    const v=(p.current[sid] ||= {p:0,o:0,m:0}); v[k]=(v[k]||0)+1;
+    state.undo.push({pid:p.id,sid,k}); if(state.undo.length>100) state.undo.shift();
+    t.querySelector(".n").textContent=v[k];
+    t.classList.add("flash"); setTimeout(()=>t.classList.remove("flash"),180);
+    p.updated=new Date().toISOString(); updateLessonBar(); persist(); return;
+  }
+  if(d.absent && p){ const sid=d.absent; p.absent ||= {}; p.absent[sid]=!p.absent[sid]; if(!p.absent[sid]) delete p.absent[sid]; persist(); render(); return; }
+  if(d.gap && p){ const k=d.gap; p.gaps ||= {}; if(p.gaps[k]) delete p.gaps[k]; else { p.gaps[k]=true; delete p.seats[k]; } persist(); render(); return; }
+  if(d.rm){ const [cid,sid]=d.rm.split("|"), k=state.classes[cid]; if(!k) return; delete k.students[sid];
+    Object.values(state.plans).forEach(x=>{ if(G(x.gid)?.classId!==cid) return; for(const s in x.seats) if(x.seats[s]===sid) delete x.seats[s]; delete x.current[sid]; delete x.absent[sid]; });
+    persist(); rerenderStudents(); return; }
+  if(d.sort){ const k=d.sort; state.sort = state.sort.key===k ? {key:k,dir:-state.sort.dir} : {key:k,dir:k==="name"?1:-1}; render(); return; }
+  if(d.exp){ state.expanded = state.expanded===d.exp ? null : d.exp; render(); return; }
+  if(d.dellesson){ const lid=d.dellesson, gid=state.cur.gid;
+    if(state.pendingDel!==lid){ state.pendingDel=lid; render(); return; }
+    state.pendingDel=null; state.lessons[gid]=lessonsOf(gid).filter(l=>l.id!==lid); saveLessons(gid); toast("Stunde gelöscht"); render(); return; }
+  const c=state.cfg, err=m=>{ const x=$("#stepErr"); if(x) x.textContent=m; };
+  switch(d.act){
+    case "goToday": state.view="today"; render(); return;
+    case "toAuto": { const a=activeBlock(); if(a) openCtx(a.gid,a.room,"lesson"); return; }
+    case "dismissNotice": state.notice=null; render(); return;
+    case "backupNow": return doBackup();
+    case "closeDlg": closeDialog(); render(); return;
+    case "openStep": state.view="setup"; state.step=+d.n; render(); return;
+    case "undo": { const u=state.undo.pop(); const x=u&&state.plans[u.pid]; if(x){ const v=x.current[u.sid]; if(v&&v[u.k]) v[u.k]--; persist(); render(); } return; }
+    case "endLesson": return dialogEndLesson();
+    case "shuffle": case "fill": {
+      const k=klassOf(p.gid), free=[]; for(let r=0;r<p.rows;r++) for(let col=0;col<p.cols;col++){ const key=`${r}_${col}`; if(!p.gaps?.[key]) free.push(key); }
+      let ids=Object.keys(k.students);
+      if(d.act==="shuffle"){ p.seats={}; ids.sort(()=>Math.random()-.5); }
+      else { const seated=new Set(Object.values(p.seats)); ids=ids.filter(i=>!seated.has(i)); }
+      const open=free.filter(key=>!p.seats[key]);
+      ids.forEach((sid,i)=>{ if(open[i]) p.seats[open[i]]=sid; });
+      if(ids.length>open.length) toast(`${ids.length-open.length} Schüler haben keinen Platz – Reihen oder Plätze erhöhen`);
+      persist(); render(); return; }
+    case "halfyear": { const t=today(); if(c.half && t>=c.half){ state.from=c.half; state.to=c.end; } else { state.from=c.start; state.to=c.half?iso(addDays(parseD(c.half),-1)):c.end; } render(); return; }
+    case "wholeyear": state.from=c.start; state.to=c.end; render(); return;
+    case "csv": return exportCSV();
+    case "gradesNew": return dialogGrades(state.cur.gid, {date:today()});
+    case "gradesCsv": return exportGradesCSV();
+    /* Einrichtung */
+    case "stepNext": { if(!c.setupDone){ const m=validate(state.step); if(m) return err(m); } state.step++; state.maxStep=Math.max(state.maxStep,state.step); state.pendingDel=null; render(); window.scrollTo(0,0); return; }
+    case "stepPrev": state.step--; state.pendingDel=null; render(); window.scrollTo(0,0); return;
+    case "setupDone": return finishSetup();
+    case "ferAdd": c.ferien.push({id:uid8("f"), name:d.name, from:"", to:""}); persist(); render(); setTimeout(()=>{ const x=$$('input[data-fk="from"]').find(i=>!i.value); x?.focus(); },50); return;
+    case "ferDel": c.ferien.splice(+d.i,1); hCache.key=""; persist(); render(); return;
+    case "subjColor": { const s=subj(d.id); s.color=COLORS[(COLORS.indexOf(s.color)+1)%COLORS.length]; persist(); render(); return; }
+    case "subjDel": { if(state.pendingDel!==d.id){ state.pendingDel=d.id; render(); return; } state.pendingDel=null;
+      Object.values(state.groups).filter(g=>g.subjectId===d.id).forEach(delGroupData); c.subjects=c.subjects.filter(s=>s.id!==d.id); persist(); render(); return; }
+    case "clsStudents": return dialogStudents(d.id);
+    case "clsDel": { if(state.pendingDel!==d.id){ state.pendingDel=d.id; render(); return; } state.pendingDel=null;
+      Object.values(state.groups).filter(g=>g.classId===d.id).forEach(delGroupData); delete state.classes[d.id]; state.legacy=state.legacy.filter(L=>L.classId!==d.id); persist(); render(); return; }
+    case "slotAdd": { const l=c.slots[c.slots.length-1], from=l?fromMin(toMin(l.to)+5):"08:00"; c.slots.push({id:uid8("t"), from, to:fromMin(toMin(from)+45)}); persist(); render(); return; }
+    case "slotDel": c.slots=c.slots.filter(s=>s.id!==d.id); persist(); render(); return;
+    case "ttWeek": state.ttWeek=d.w; render(); return;
+    case "ttCopy": { const from=state.ttWeek, to=from==="A"?"B":"A"; c.tt[to]=JSON.parse(JSON.stringify(c.tt[from]||{})); persist(); toast(`${from}-Woche in die ${to}-Woche kopiert`); return; }
+  }
+});
+document.addEventListener("submit", e=>{
+  const f=e.target.closest("form[data-form]"); if(!f) return; e.preventDefault();
+  const kind=f.dataset.form, c=state.cfg;
+  if(kind==="subjAdd"){ const n=f.n.value.trim(); if(!n) return; c.subjects.push({id:uid8("s"), name:n, color:COLORS[c.subjects.length%COLORS.length]}); persist(); render(); $('form[data-form="subjAdd"] input')?.focus(); return; }
+  if(kind==="clsAdd"){ const n=f.n.value.trim(); if(!n) return; const id=uid8("k"); state.classes[id]={id, name:n, ob:guessOb(n), students:{}}; persist(); render(); $('form[data-form="clsAdd"] input')?.focus(); return; }
+  if(kind==="addNames"){ const k=state.classes[f.dataset.klass]; if(!k) return;
+    const lines=f.names.value.split(/\r?\n/).map(s=>s.split("\t").filter(Boolean).join(" ").trim()).filter(Boolean);
+    const existing=new Set(Object.values(k.students)); let n=0;
+    lines.forEach(l=>{ if(!existing.has(l)){ k.students[uid8("s")+n]=l; existing.add(l); n++; } });
+    persist(); rerenderStudents(); toast(n?`${n} Namen hinzugefügt`:"Keine neuen Namen"); }
+});
+document.addEventListener("change", e=>{
+  const t=e.target, d=t.dataset, c=state.cfg; if(!c) return;
+  if(t.id==="grpSel"){ if(!t.value) return; openCtx(t.value, preferredRoom(t.value), state.view==="today"||state.view==="setup"?"lesson":null); return; }
+  if(t.id==="roomSel"){ if(state.cur) openCtx(state.cur.gid, t.value, null); return; }
+  if(d.cfg){ c[d.cfg]=t.value; hCache.key=""; persist(); if(d.cfg==="land") render(); return; }
+  if(d.fer!==undefined){ const f=c.ferien[+d.fer]; if(!f) return; f[d.fk]=t.value; if(d.fk==="from" && (!f.to || f.to<f.from)) f.to=t.value; persist(); if(d.fk!=="name") render(); return; }
+  if(d.subj){ const s=subj(d.subj); if(s){ s.name=t.value.trim()||s.name; persist(); } return; }
+  if(d.cls && d.ck){ const k=state.classes[d.cls]; if(!k) return; if(d.ck==="ob") k.ob=t.checked; else k.name=t.value.trim()||k.name; persist(); return; }
+  if(d.mx){ const [cid,sid]=d.mx.split("|"); let g=Object.values(state.groups).find(g=>g.classId===cid && g.subjectId===sid);
+    if(t.checked){ if(g) g.active=true; else { g={id:uid8("g"), classId:cid, subjectId:sid, active:true}; state.groups[g.id]=g; } }
+    else if(g){ if(groupData(g) || Object.values(state.plans).some(p=>p.gid===g.id)) g.active=false; else delGroupData(g); }
+    persist(); return; }
+  if(d.slot){ const s=c.slots.find(x=>x.id===d.slot); if(!s) return; s[d.sk]=t.value;
+    if(d.sk==="from" && (!s.to || s.to<=s.from)) s.to=fromMin(toMin(s.from)+45);
+    c.slots.sort((a,b)=>a.from.localeCompare(b.from)); persist(); render(); return; }
+  if(d.ab){ if(d.ab==="on"||d.ab==="skip") c.ab[d.ab]=t.checked; else c.ab[d.ab]=t.value; persist(); render(); return; }
+  if(d.tt){ const wk=c.ab.on?state.ttWeek:"A", tt=c.tt[wk] ||= {};
+    if(d.tk==="gid"){ if(t.value){ const old=tt[d.tt]; tt[d.tt]={gid:t.value, room:old?.room || roomsOf(t.value)[0] || ""}; } else delete tt[d.tt]; persist(); render(); }
+    else { if(tt[d.tt]) tt[d.tt].room=t.value.trim(); persist(); }
+    return; }
+  const p=state.cur && state.view==="edit" ? P() : null; if(!p) {
+    if(t.id==="fFrom"){ state.from=t.value; render(); } if(t.id==="fTo"){ state.to=t.value; render(); } return; }
+  if(d.assign){ const key=d.assign, sid=t.value;
+    if(sid){ for(const k in p.seats) if(p.seats[k]===sid) delete p.seats[k]; p.seats[key]=sid; } else delete p.seats[key];
+    persist(); render(); return; }
+  if(t.id==="fRows"||t.id==="fCols"){ p.rows=clamp(+$("#fRows").value,1,12); p.cols=clamp(+$("#fCols").value,1,14);
+    for(const k in p.seats){ const [r,col]=k.split("_").map(Number); if(r>=p.rows||col>=p.cols) delete p.seats[k]; }
+    persist(); render(); return; }
+  if(t.id==="copyFrom" && t.value){ const s=state.plans[t.value]; if(s){ p.rows=s.rows; p.cols=s.cols; p.seats={...s.seats}; p.gaps={...(s.gaps||{})}; persist(); render(); toast("Sitzordnung übernommen"); } return; }
+});
+/* Drag & Drop im Sitzplan-Editor: Plätze tauschen */
+let dragKey=null;
+document.addEventListener("dragstart", e=>{ const s=e.target.closest?.(".seat[data-seat]"); if(!s) return; dragKey=s.dataset.seat; e.dataTransfer.effectAllowed="move"; try{ e.dataTransfer.setData("text/plain",dragKey); }catch(_){} });
+document.addEventListener("dragover", e=>{ const s=e.target.closest?.(".seat[data-seat]"); if(!s||!dragKey) return; e.preventDefault(); $$(".seat.drop").forEach(x=>x.classList.remove("drop")); s.classList.add("drop"); });
+document.addEventListener("drop", e=>{ const s=e.target.closest?.(".seat[data-seat]"); if(!s||!dragKey) return; e.preventDefault();
+  const p=P(), to=s.dataset.seat; if(!p || p.gaps?.[to]) return;
+  const a=p.seats[dragKey], b=p.seats[to]; if(b) p.seats[dragKey]=b; else delete p.seats[dragKey]; if(a) p.seats[to]=a;
+  dragKey=null; persist(); render(); });
+document.addEventListener("dragend", ()=>{ dragKey=null; $$(".seat.drop").forEach(x=>x.classList.remove("drop")); });
+
+window.addEventListener("beforeunload", ()=>{ flushCore(); if(sealTimer) seal(); });
+document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="hidden"){ flushCore(); seal(); } else tick(); });
+let idleTimer=null;
+function resetIdle(){ if(!KEY) return; clearTimeout(idleTimer); idleTimer=setTimeout(lockNow, IDLE_MIN*60000); }
+["pointerdown","keydown","wheel","touchstart"].forEach(ev=>document.addEventListener(ev, resetIdle, {passive:true}));
+
+/* ---------- Sperrbildschirm & Start ---------- */
+function oldPlainKeys(){ const ks=[]; try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k==="mb.classes"||k==="mb.dirty"||k==="mb.lastBackup"||k==="mb.cur"||k.startsWith("mb.lessons.")) ks.push(k); } }catch(e){} return ks; }
+function showLock(){
+  const lock=$("#lock");
+  if(!window.crypto?.subtle){ lock.innerHTML=`<div class="lockwrap"><div class="lockcard"><h1>Verschlüsselung nicht verfügbar</h1><p class="hint">Dieser Browser erlaubt hier keine Verschlüsselung. Bitte die App über eine https-Adresse in Safari, Chrome, Edge oder Firefox öffnen.</p></div></div>`; return; }
+  let storageOk=true; try{ localStorage.setItem("mb.test","1"); localStorage.removeItem("mb.test"); }catch(e){ storageOk=false; }
+  if(!storageOk){ lock.innerHTML=`<div class="lockwrap"><div class="lockcard"><h1>Speichern nicht möglich</h1><p class="hint">Dieser Browser blockiert die lokale Speicherung (z. B. privates Fenster). Öffne die App in einem normalen (nicht privaten) Fenster.</p></div></div>`; return; }
+  const v=readVault();
+  if(v){
+    lock.innerHTML=`<div class="lockwrap"><form class="lockcard" id="unlockForm">
+      <h1>Mitarbeit</h1><p class="hint">Die Daten sind verschlüsselt. Bitte Passwort eingeben.</p>
+      <label class="field">Passwort<input type="password" id="uPw" autocomplete="current-password" autofocus></label>
+      <p class="err" id="uErr"></p>
+      <button class="btn primary" id="uBtn">Entsperren</button>
+      <button type="button" class="linkbtn" id="uForgot">Passwort vergessen?</button>
+      <div id="uForgotBox" hidden class="hint" style="display:grid;gap:8px">Ohne Passwort lassen sich die Daten nicht wiederherstellen, auch nicht von dir oder anderen. Du kannst nur alles löschen und neu beginnen und danach eine Sicherungsdatei laden, deren Passwort du noch kennst.
+        <button type="button" class="btn danger" id="uWipe">Alle Daten löschen und neu beginnen</button></div>
+    </form></div>`;
+    $("#uPw").focus();
+    $("#uForgot").onclick=()=>{ $("#uForgotBox").hidden=false; };
+    let armed=false; $("#uWipe").onclick=e=>{ if(!armed){ armed=true; e.target.textContent="Wirklich unwiderruflich löschen? Nochmal klicken"; return; } wipeAll(); };
+    $("#unlockForm").onsubmit=async e=>{ e.preventDefault(); $("#uErr").textContent=""; $("#uBtn").disabled=true; $("#uBtn").textContent="Wird entsperrt …";
+      try{ const key=await deriveKey($("#uPw").value, v.salt, v.iter||ITER); const data=await decryptWith(key, v.iv, v.ct);
+        KEY=key; META={salt:v.salt, iter:v.iter||ITER}; LS.data=data; afterUnlock(); }
+      catch(err){ $("#uErr").textContent="Das Passwort ist falsch."; $("#uBtn").disabled=false; $("#uBtn").textContent="Entsperren"; $("#uPw").select(); } };
+    return;
+  }
+  const old=oldPlainKeys().filter(k=>k!=="mb.cur");
+  lock.innerHTML=`<div class="lockwrap"><form class="lockcard" id="setupForm">
+    <h1>Passwort festlegen</h1>
+    <p class="hint">Alle Klassen, Namen und Bewertungen werden mit diesem Passwort verschlüsselt auf diesem Gerät gespeichert. Nach ${IDLE_MIN} Minuten ohne Bedienung sperrt sich das Tool automatisch.</p>
+    <label class="field">Passwort (mind. 8 Zeichen)<input type="password" id="sPw" autocomplete="new-password"></label>
+    <label class="field">Passwort wiederholen<input type="password" id="sPw2" autocomplete="new-password"></label>
+    ${old.length?`<label class="check"><input type="checkbox" id="sMigrate" checked> Vorhandene Daten aus der Version ohne Passwort übernehmen und dort unverschlüsselt löschen</label>`:""}
+    <label class="check"><input type="checkbox" id="sAck"> Mir ist klar: Wenn ich das Passwort vergesse, sind die Daten verloren. Es gibt keine Wiederherstellung.</label>
+    <p class="err" id="sErr"></p>
+    <button class="btn primary" id="sBtn">Verschlüsselung einrichten</button>
+  </form></div>`;
+  $("#sPw").focus();
+  $("#setupForm").onsubmit=async e=>{ e.preventDefault(); const err=$("#sErr");
+    const pw=$("#sPw").value;
+    if(pw.length<8){ err.textContent="Das Passwort muss mindestens 8 Zeichen haben."; return; }
+    if(pw!==$("#sPw2").value){ err.textContent="Die Passwörter stimmen nicht überein."; return; }
+    if(!$("#sAck").checked){ err.textContent="Bitte den Hinweis zum vergessenen Passwort bestätigen."; return; }
+    $("#sBtn").disabled=true; $("#sBtn").textContent="Wird eingerichtet …";
+    const salt=newSalt(); KEY=await deriveKey(pw,salt,ITER); META={salt,iter:ITER}; LS.data={};
+    const migrate=$("#sMigrate")?.checked;
+    if(migrate){ for(const k of oldPlainKeys()){ try{ const raw=localStorage.getItem(k); LS.data[k]= k==="mb.cur" ? raw : JSON.parse(raw); }catch(_){} } LS.data["mb.dirty"]=true; }
+    await seal();
+    if(LS.ok && migrate) oldPlainKeys().forEach(k=>{ try{ localStorage.removeItem(k); }catch(_){} });
+    afterUnlock(); };
+}
+
+function afterUnlock(){
+  loadState();
+  state.ready=true;
+  $("#lock").innerHTML=""; document.body.classList.remove("locked");
+  setSaveState("Verschlüsselt gespeichert");
+  if(!state.cfg.setupDone){ state.view="setup"; state.step=0; state.maxStep=0; }
+  else state.view="today";
+  render(); tick(true); setInterval(tick, 20000); resetIdle();
+}
+showLock();
+})();
+
+</script>
+<script>
+if("serviceWorker" in navigator && location.protocol==="https:"){ addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{})); }
+if(navigator.storage && navigator.storage.persist){ navigator.storage.persist().catch(()=>{}); }
+</script>
+</body>
+</html>
