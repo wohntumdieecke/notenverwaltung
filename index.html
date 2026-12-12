@@ -292,6 +292,19 @@ table.gbook tbody tr:hover td{background:color-mix(in srgb,var(--ink) 4%,transpa
 .sw.w{background:var(--cW);border-radius:2px} .sw.o{background:var(--cO);border-radius:50%} .sw.a{height:0!important;border-top:2px dashed var(--muted);vertical-align:3px!important}
 .ttip{font-size:13px;color:var(--muted);min-height:18px;margin-top:2px}
 @media (max-width:700px){.gbtns{grid-template-columns:repeat(6,1fr)}.mkstats{grid-template-columns:repeat(2,1fr)}}
+/* Notenschlüssel & Punkteingabe */
+.kprev{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--muted);margin-top:6px}
+.kprev b{color:var(--ink)}
+.kdet summary{cursor:pointer;color:var(--muted);font-size:14px}
+table.keytab{width:auto}
+table.keytab td,table.keytab th{padding:3px 10px}
+table.keytab input{width:80px;border:1px solid var(--line);border-radius:6px;padding:5px 7px;background:var(--surface);color:var(--ink);font-size:16px;text-align:right}
+#keyOv .dialog{width:min(520px,100%)}
+.ptsrow{display:flex;align-items:end;gap:14px;flex-wrap:wrap}
+.ptsrow input{font-size:24px!important;width:140px!important;padding:8px 10px!important}
+.ptsres{display:grid;gap:2px;min-width:90px}
+.ptsres span{font-size:12px;color:var(--muted)} .ptsres b{font-size:30px;line-height:1.1;justify-self:start;padding:0 4px} .ptsres small{color:var(--muted)}
+#cKey,#cEx{width:100%}
 </style>
 </head>
 <body class="locked">
@@ -347,7 +360,7 @@ const WDL=["Sonntag","Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Sams
 const K = ["p","o","m"], SYM = {p:"+",o:"o",m:"–"};
 const LANDS={BW:"Baden-Württemberg",BY:"Bayern",BE:"Berlin",BB:"Brandenburg",HB:"Bremen",HH:"Hamburg",HE:"Hessen",MV:"Mecklenburg-Vorpommern",NI:"Niedersachsen",NW:"Nordrhein-Westfalen",RP:"Rheinland-Pfalz",SL:"Saarland",SN:"Sachsen",ST:"Sachsen-Anhalt",SH:"Schleswig-Holstein",TH:"Thüringen"};
 const COLORS=["#2f7d6d","#3b6fb6","#c0612f","#8a4fb0","#b08a1e","#c0436e","#4c8a2f","#5b6b78","#1f8fb0","#9a5b2f"];
-const GR_SI=["1+","1","1-","1-2","2+","2","2-","2-3","3+","3","3-","3-4","4+","4","4-","4-5","5+","5","5-","5-6","6"];
+const GR_SI=["1+","1","1-","1-2","2+","2","2-","2-3","3+","3","3-","3-4","4+","4","4-","4-5","5+","5","5-","5-6","6+","6"];
 const GR_OB=Array.from({length:16},(_,i)=>String(15-i));
 const EXAM_KINDS=["Klassenarbeit","Test","Klausur","Sonstiges"];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Math.round(v)||a));
@@ -932,8 +945,9 @@ function zeugnis(gb, gid, sid, which){
 function renderGrades(app){
   const gid=state.cur.gid, gb=gradeBook(gid), {k, ob, cols, sids, names}=gb, s=subj(G(gid).subjectId), ww=Math.round(wWof(gid)*100);
   const W=cols.filter(c=>c.cat==="w"), O=cols.filter(c=>c.cat==="o"), cm=monthOf(today()), c=state.cfg;
-  const head=col=>`<th class="num gcol ${col.cat}"><button class="thbtn" data-col="${col.id}" title="Spalte bearbeiten">${esc(col.title)}<small>${fmtDate(col.date).slice(0,6)}${(+col.weight||1)!==1?` · ×${String(+col.weight).replace(".",",")}`:""}${col.auto?" · auto":""}</small></button></th>`;
-  const cell=(col,sid)=>`<td class="num"><button class="gcell" data-cell="${col.id}|${sid}" aria-label="${esc(names[sid])}, ${esc(col.title)}">${esc(col.values?.[sid]||"")||"·"}</button></td>`;
+  const head=col=>`<th class="num gcol ${col.cat}"><button class="thbtn" data-col="${col.id}" title="Spalte bearbeiten">${esc(col.title)}<small>${fmtDate(col.date).slice(0,6)}${(+col.weight||1)!==1?` · ×${String(+col.weight).replace(".",",")}`:""}${col.auto?" · auto":""}${isPointCol(col)?` · ${col.max} P.`:""}</small></button></th>`;
+  const cell=(col,sid)=>{ const pc=isPointCol(col), man=pc&&col.manual?.[sid], pt=pc?col.pts?.[sid]:null;
+    return `<td class="num"><button class="gcell ${man?"over":""}" data-cell="${col.id}|${sid}" aria-label="${esc(names[sid])}, ${esc(col.title)}" ${man?`title="Note von Hand"`:""}>${esc(col.values?.[sid]||"")||"·"}${pc?`<small>${pt!=null?pt+" P.":""}</small>`:""}</button></td>`; };
   const zc=(sid,w)=>{ const z=zeugnis(gb,gid,sid,w); return `<td class="num"><button class="gcell z ${z.over?"over":""}" data-zcell="${w}|${sid}" title="${z.over?"Von Hand angepasst":"Berechnet"}">${esc(z.shown)||"·"}<small>${z.avg==null?"":"Ø "+fmtAvg(z.avg,ob)}</small></button></td>`; };
   const halfOver = c.half && today()>=c.half;
   app.innerHTML=`
@@ -970,7 +984,7 @@ function exportGradesCSV(){
   const W=cols.filter(c=>c.cat==="w"), O=cols.filter(c=>c.cat==="o"), t=col=>`${col.title} ${fmtDate(col.date)} (x${String(+col.weight||1).replace(".",",")})`;
   const lines=[["Name","Zeugnis 1. HJ","Schnitt 1. HJ","angepasst","Zeugnis Schuljahr","Schnitt Schuljahr","angepasst","Schnitt schriftlich",...W.map(t),"Schnitt mündlich",...O.map(t)].map(q).join(";")];
   sids.forEach(s=>{ const a=avgsFor(gid,s,cols,ob), h=zeugnis(gb,gid,s,"hj"), y=zeugnis(gb,gid,s,"sj");
-    lines.push([names[s],h.shown,fmtAvg(h.avg,ob),h.over?"ja":"",y.shown,fmtAvg(y.avg,ob),y.over?"ja":"",fmtAvg(a.W,ob),...W.map(c=>c.values?.[s]||""),fmtAvg(a.O,ob),...O.map(c=>c.values?.[s]||"")].map(q).join(";")); });
+    lines.push([names[s],h.shown,fmtAvg(h.avg,ob),h.over?"ja":"",y.shown,fmtAvg(y.avg,ob),y.over?"ja":"",fmtAvg(a.W,ob),...W.map(c=>(c.values?.[s]||"")+(isPointCol(c)&&c.pts?.[s]!=null?` (${c.pts[s]} P.)`:"")),fmtAvg(a.O,ob),...O.map(c=>c.values?.[s]||"")].map(q).join(";")); });
   downloadFile(`Noten_${fileName(glabel(gid))}_${today()}.csv`, "﻿"+lines.join("\r\n"), "text/csv;charset=utf-8");
 }
 function setMark(gid, colId, sid, v){
@@ -999,20 +1013,101 @@ function trendSVG(gid, sid, gb){
       <text x="${L}" y="${H-6}" class="tl">${fmtDate(d0).slice(0,6)}</text>${d1!==d0?`<text x="${Wd-R}" y="${H-6}" class="tl" text-anchor="end">${fmtDate(d1).slice(0,6)}</text>`:""}
       ${series("w")}${series("o")}</svg><div class="ttip" id="mkTip">Punkt antippen für Details</div></div>`;
 }
-/* Popup zum Eintragen: mode "col" (Note in einer Spalte) oder "z" (Zeugnisnote anpassen) */
+/* ---------- Notenschlüssel ---------- */
+const KEY_GR={si:["1","1-","1-2","2+","2","2-","2-3","3+","3","3-","3-4","4+","4","4-","4-5","5+","5","5-","5-6","6+","6"], ob:Array.from({length:16},(_,i)=>String(15-i))};
+const STD_KEYS=[
+  {id:"std-si", name:"Noten 1–6 (Standard)", scale:"si", std:true, th:{"1":98,"1-":94,"1-2":89.5,"2+":85.5,"2":81,"2-":77,"2-3":72.5,"3+":68.5,"3":64,"3-":59.5,"3-4":55,"4+":50.5,"4":46,"4-":40.5,"4-5":34.5,"5+":29,"5":23,"5-":17,"5-6":11,"6+":5.5,"6":0}},
+  {id:"std-ob", name:"Punkte 0–15 (Standard)", scale:"ob", std:true, th:{"15":95,"14":90,"13":85,"12":80,"11":75,"10":70,"9":65,"8":60,"7":55,"6":50,"5":45,"4":38.3,"3":32.7,"2":25,"1":18.3,"0":0}}];
+const SCALE_NAME={si:"Noten 1–6", ob:"Punkte 0–15"};
+const POINT_KINDS=["Klassenarbeit","Test","Klausur"], COL_KINDS=[...POINT_KINDS,"Sonstiges"];
+const userKeys = () => (state.cfg.keys ||= []);
+const allKeys = scale => [...STD_KEYS, ...userKeys()].filter(k=>!scale || k.scale===scale);
+const keyById = id => allKeys().find(k=>k.id===id);
+const isPointCol = c => !!(c && c.cat==="w" && POINT_KINDS.includes(c.kind) && c.max>0 && c.key?.th);
+const pctDE = v => String(Math.round((+v||0)*10)/10).replace(".",",");
+function gradeFromPts(pts, max, key){ const pct=pts/max*100, gs=KEY_GR[key.scale]; for(const g of gs) if(pct >= (+key.th[g]||0)-1e-9) return g; return gs[gs.length-1]; }
+const minPts = (max, pct) => Math.max(0, Math.ceil(max*(+pct||0)/100 - 1e-9));
+function keyPreview(max, key){ const gs=KEY_GR[key.scale];
+  return `<div class="kprev">${gs.map(g=>`<span><b>${g}</b> ab ${max?minPts(max,key.th[g])+" P.":pctDE(key.th[g])+" %"}</span>`).join("")}</div>`; }
+function recomputeCol(col){ if(!isPointCol(col)) return; Object.entries(col.pts||{}).forEach(([sid,p])=>{ if(!col.manual?.[sid]) col.values[sid]=gradeFromPts(p, col.max, col.key); }); }
+
+/* Editor für Prozentwerte (zweites Popup über dem ersten). opts: scale, th, name, max, mode "col"|"setup"|"view", keyId, onDone(result), onCancel */
+function dialogKeyEdit(opts){
+  const gs=KEY_GR[opts.scale], view=opts.mode==="view", low=gs[gs.length-1];
+  $("#keyOv")?.remove();
+  $("#layer").insertAdjacentHTML("beforeend", `<div class="overlay" id="keyOv"><div class="dialog wide" id="dlgKey">
+    <h2>${view?"Notenschlüssel ansehen":opts.mode==="col"?"Individueller Notenschlüssel":opts.keyId?"Notenschlüssel bearbeiten":"Neuer Notenschlüssel"}</h2>
+    <p class="hint" style="margin:0">${SCALE_NAME[opts.scale]} · Prozentwerte sind „ab“-Werte${opts.max?` · max. ${opts.max} Punkte`:""}.</p>
+    <div class="tablewrap"><table class="keytab"><thead><tr><th>Note</th><th class="num">ab %</th>${opts.max?`<th class="num">ab Punkte</th>`:""}</tr></thead>
+      <tbody>${gs.map(g=>`<tr><td><b>${g}</b></td><td class="num">${g===low?`<span class="hint">darunter</span>`:`<input type="text" inputmode="decimal" data-kg="${g}" value="${pctDE(opts.th[g])}" ${view?"disabled":""}>`}</td>
+        ${opts.max?`<td class="num" data-kp="${g}">${g===low?"0":minPts(opts.max,opts.th[g])}</td>`:""}</tr>`).join("")}</tbody></table></div>
+    ${view?"":`<label class="field">Name${opts.mode==="col"?" (nur zum Speichern nötig)":""}<input id="kName" value="${esc(opts.name||"")}" placeholder="z. B. Mathe streng"></label>`}
+    <p class="err" id="kErr"></p>
+    <div class="actions"><button type="button" class="btn" id="kCancel">${view?"Schließen":"Abbrechen"}</button><span class="spacer"></span>
+      ${view?`<button type="button" class="btn primary" id="kCopy">Als Vorlage für neuen Schlüssel</button>`
+        :opts.mode==="col"?`<button type="button" class="btn" id="kOnce">Nur für diese Arbeit</button><button type="button" class="btn primary" id="kSave">Unter Namen speichern</button>`
+        :`<button type="button" class="btn primary" id="kSave">Speichern</button>`}</div></div></div>`);
+  const read=()=>{ const th={}; let prev=Infinity, bad="";
+    for(const g of gs){ if(g===low){ th[g]=0; continue; }
+      const v=parseFloat(String($(`#dlgKey input[data-kg="${g}"]`).value).replace(",","."));
+      if(!(v>0 && v<=100)){ bad=`Bitte bei „${g}“ einen Wert zwischen 0 und 100 eintragen.`; break; }
+      if(v>=prev){ bad=`Die Werte müssen von oben nach unten kleiner werden (Fehler bei „${g}“).`; break; }
+      th[g]=Math.round(v*10)/10; prev=v; }
+    return {th, bad}; };
+  $$("#dlgKey input[data-kg]").forEach(inp=>inp.oninput=()=>{ if(!opts.max) return; const v=parseFloat(inp.value.replace(",","."));
+    const td=$(`#dlgKey [data-kp="${inp.dataset.kg}"]`); if(td) td.textContent=isNaN(v)?"–":minPts(opts.max,v); });
+  const close=()=>$("#keyOv")?.remove();
+  $("#kCancel").onclick=()=>{ close(); opts.onCancel?.(); };
+  if(view){ $("#kCopy").onclick=()=>{ close(); dialogKeyEdit({...opts, mode:"setup", keyId:null, name:`Kopie von ${opts.name}`}); }; return; }
+  const done=(save)=>{ const {th,bad}=read(); if(bad){ $("#kErr").textContent=bad; return; }
+    const name=$("#kName").value.trim();
+    if(save && !name){ $("#kErr").textContent="Bitte einen Namen eingeben."; $("#kName").focus(); return; }
+    if(save && allKeys(opts.scale).some(k=>k.name===name && k.id!==opts.keyId)){ $("#kErr").textContent="Diesen Namen gibt es schon."; return; }
+    let keyId=null;
+    if(save){ if(opts.keyId){ const k=userKeys().find(k=>k.id===opts.keyId); Object.assign(k,{name, th}); keyId=k.id; }
+      else { const k={id:uid8("k"), name, scale:opts.scale, th}; userKeys().push(k); keyId=k.id; }
+      persist(); }
+    close(); opts.onDone?.({th, name: save?name:"", keyId}); };
+  $("#kSave").onclick=()=>done(true);
+  if($("#kOnce")) $("#kOnce").onclick=()=>done(false);
+}
+function stepKeys(){
+  return `<p class="hint">Notenschlüssel für Klassenarbeiten, Tests und Klausuren. Die Prozentwerte sind „ab“-Werte. Ein Schlüssel erscheint bei Klassen mit passender Notenart im Auswahlmenü.</p>
+    <div class="list">${allKeys().map(k=>`<div class="li"><b style="min-width:220px">${esc(k.name)}</b><span class="tag">${SCALE_NAME[k.scale]}</span>${k.std?`<span class="tag ok">Standard</span>`:""}<span class="spacer"></span>
+      ${k.std?`<button class="btn small" data-act="keyView" data-id="${k.id}">Ansehen / als Vorlage</button>`
+        :`<button class="btn small" data-act="keyEdit" data-id="${k.id}">Bearbeiten</button><button class="btn small danger" data-act="keyDel" data-id="${k.id}">${state.pendingDel===k.id?"Wirklich löschen?":"Löschen"}</button>`}</div>`).join("")}</div>
+    <div class="row"><button class="btn primary" data-act="keyNew" data-scale="si">+ Neuer Schlüssel (Noten 1–6)</button><button class="btn primary" data-act="keyNew" data-scale="ob">+ Neuer Schlüssel (Punkte 0–15)</button></div>
+    <p class="hint">Änderst oder löschst du einen Schlüssel, bleiben bereits angelegte Arbeiten unverändert – sie behalten den Schlüssel, mit dem sie angelegt wurden.</p>`;
+}
+
+/* Popup zum Eintragen: kind "col" (Note in einer Spalte) oder "z" (Zeugnisnote anpassen) */
 function dialogMark(gid, kind, id, sid){
-  const gb=gradeBook(gid), {ob, names, sids}=gb, list=ob?GR_OB:kind==="z"?GR_Z:GR_SI, i=sids.indexOf(sid);
+  const gb=gradeBook(gid), {ob, names, sids}=gb, i=sids.indexOf(sid);
   const col = kind==="col" ? gb.cols.find(c=>c.id===id) : null; if(kind==="col" && !col) return;
+  const pc=isPointCol(col), hand=pc && state.mkHand===sid+"|"+id;
+  const list=ob?GR_OB:kind==="z"?GR_Z:GR_SI;
   const cur = kind==="col" ? (col.values?.[sid]||"") : (gb.m.over[id][sid]||"");
   const a=avgsFor(gid,sid,gb.cols,ob), h=zeugnis(gb,gid,sid,"hj"), y=zeugnis(gb,gid,sid,"sj"), z=kind==="z"?(id==="hj"?h:y):null;
-  const sub = kind==="col" ? `${col.cat==="w"?"Schriftlich":"Mündlich"} · <b>${esc(col.title)}</b> · ${fmtDate(col.date)} · Faktor ${String(+col.weight||1).replace(".",",")}`
+  const sub = kind==="col" ? `${col.cat==="w"?"Schriftlich":"Mündlich"} · <b>${esc(col.title)}</b> · ${fmtDate(col.date)} · Faktor ${String(+col.weight||1).replace(".",",")}${pc?` · max. ${col.max} Punkte · ${esc(col.key.name||"Individuell")}`:""}`
     : `Zeugnisnote <b>${id==="hj"?"1. Halbjahr":"Schuljahr"}</b> · Schnitt Ø ${fmtAvg(z.avg,ob)}${!ob&&z.tend?` (${esc(z.tend)})`:""} → <b>${esc(z.calc)||"–"}</b> · ${z.over?`<span class="overmark">von Hand angepasst: ${esc(z.over)}</span>`:"berechnet"}`;
+  const isMan=pc && col.manual?.[sid], p0=pc ? (col.pts?.[sid] ?? "") : "";
+  const entry = pc && !hand ? `
+    <div class="ptsrow">
+      <label class="field">Erreichte Punkte (0–${col.max})<input id="mkPts" type="number" inputmode="numeric" pattern="[0-9]*" min="0" max="${col.max}" step="1" value="${p0}"></label>
+      <div class="ptsres"><span>Note</span><b id="mkRes" class="${isMan?"overmark":""}">${esc(cur)||"–"}</b><small id="mkPct">${p0!==""?pctDE(p0/col.max*100)+" %":""}</small></div>
+      <button class="btn primary" id="mkOk">Speichern${i<sids.length-1?" ▶":""}</button></div>
+    <div class="row">${isMan?`<span class="overmark">Note von Hand gesetzt: ${esc(cur)}</span><button class="btn small" id="mkHandDel">Handnote entfernen</button>`:""}
+      <button class="btn small" id="mkHand">Note von Hand …</button></div>
+    <details class="kdet"><summary>Notenschlüssel</summary>${keyPreview(col.max, col.key)}</details>`
+    : `${hand?`<p class="hint" style="margin:0"><b>Note von Hand</b> – gilt unabhängig von den Punkten. <button class="btn small" id="mkHandX">Zurück zur Punkteingabe</button></p>`:""}
+       <div class="gbtns ${ob?"ob":kind==="z"?"z6":""}">${list.map(g=>`<button class="gbtn ${g===cur?"sel":""}" data-g="${g}">${g}</button>`).join("")}</div>`;
   $("#layer").innerHTML=`<div class="overlay"><div class="dialog wide mk" id="dlgMark">
     <div class="mkhead"><button class="btn" id="mkPrev" ${i<=0?"disabled":""} aria-label="Vorheriger Schüler">◀</button>
       <div class="mkname"><h2>${esc(names[sid])}</h2><div class="hint">${i+1} von ${sids.length}</div></div>
       <button class="btn" id="mkNext" ${i>=sids.length-1?"disabled":""} aria-label="Nächster Schüler">▶</button></div>
     <p class="hint" style="margin:0">${sub}</p>
-    <div class="gbtns ${ob?"ob":kind==="z"?"z6":""}">${list.map(g=>`<button class="gbtn ${g===cur?"sel":""}" data-g="${g}">${g}</button>`).join("")}</div>
+    ${entry}
+    <p class="err" id="mkErr"></p>
     <div class="mkstats">
       <div><span>Ø Schriftlich</span><b>${fmtAvg(a.W,ob)}</b></div>
       <div><span>Ø Mündlich</span><b>${fmtAvg(a.O,ob)}</b></div>
@@ -1020,52 +1115,126 @@ function dialogMark(gid, kind, id, sid){
       <div><span>Schuljahr</span><b class="${y.over?"overmark":""}">${esc(y.shown)||"–"}</b><small>${y.avg==null?"":"Ø "+fmtAvg(y.avg,ob)}</small></div>
     </div>
     ${trendSVG(gid, sid, gb)}
-    <div class="actions">${kind==="col"?`<button class="btn danger" id="mkDel" ${cur?"":"disabled"}>Note löschen</button>`:`<button class="btn danger" id="mkDel" ${cur?"":"disabled"}>Anpassung löschen (zurück zum Schnitt)</button>`}
+    <div class="actions">${kind==="col"?`<button class="btn danger" id="mkDel" ${cur||p0!==""?"":"disabled"}>${pc?"Punkte und Note löschen":"Note löschen"}</button>`:`<button class="btn danger" id="mkDel" ${cur?"":"disabled"}>Anpassung löschen (zurück zum Schnitt)</button>`}
       <span class="spacer"></span><label class="check"><input type="checkbox" id="mkAuto" ${state.mkAuto!==false?"checked":""}> nach Eingabe zum Nächsten</label>
       <button class="btn primary" id="mkDone">Fertig</button></div></div></div>`;
-  const go=s=>dialogMark(gid, kind, id, s);
-  const save=v=>{ if(kind==="col") setMark(gid, id, sid, v); else { if(v) gb.m.over[id][sid]=v; else delete gb.m.over[id][sid]; saveMarks(gid); } };
+  const go=s=>{ state.mkHand=null; dialogMark(gid, kind, id, s); };
+  const next=()=>{ if(state.mkAuto!==false && i<sids.length-1) go(sids[i+1]); else go(sid); };
+  const store=()=>{ if(col.auto) saveGrades(gid); else saveMarks(gid); };
+  const save=v=>{ if(kind==="col"){ if(pc){ col.manual ||= {}; if(v){ col.values[sid]=v; col.names[sid]=names[sid]; col.manual[sid]=true; } store(); } else setMark(gid, id, sid, v); }
+    else { if(v) gb.m.over[id][sid]=v; else delete gb.m.over[id][sid]; saveMarks(gid); } };
   $("#mkPrev").onclick=()=>go(sids[i-1]); $("#mkNext").onclick=()=>go(sids[i+1]);
   $("#mkAuto").onchange=e=>{ state.mkAuto=e.target.checked; };
-  $("#mkDone").onclick=()=>{ closeDialog(); render(); };
-  $("#mkDel").onclick=()=>{ save(""); go(sid); toast(kind==="col"?"Note gelöscht":"Anpassung gelöscht – es gilt wieder der Schnitt"); };
-  $$("#dlgMark .gbtn").forEach(b=>b.onclick=()=>{ save(b.dataset.g); if(state.mkAuto!==false && i<sids.length-1) go(sids[i+1]); else go(sid); });
+  $("#mkDone").onclick=()=>{ state.mkHand=null; closeDialog(); render(); };
+  $("#mkDel").onclick=()=>{ if(pc){ delete col.pts[sid]; delete col.values[sid]; delete col.names[sid]; if(col.manual) delete col.manual[sid]; store(); } else save("");
+    go(sid); toast(kind==="col"?"Gelöscht":"Anpassung gelöscht – es gilt wieder der Schnitt"); };
+  $$("#dlgMark .gbtn").forEach(b=>b.onclick=()=>{ save(b.dataset.g); next(); });
   $$("#dlgMark .thit").forEach(g=>g.onclick=()=>{ $("#mkTip").textContent=g.dataset.tip; });
+  if(pc){
+    if($("#mkHand")) $("#mkHand").onclick=()=>{ state.mkHand=sid+"|"+id; dialogMark(gid, kind, id, sid); };
+    if($("#mkHandX")) $("#mkHandX").onclick=()=>go(sid);
+    if($("#mkHandDel")) $("#mkHandDel").onclick=()=>{ delete col.manual[sid]; if(col.pts?.[sid]!=null) col.values[sid]=gradeFromPts(col.pts[sid], col.max, col.key); else { delete col.values[sid]; delete col.names[sid]; } store(); go(sid); toast("Handnote entfernt"); };
+    const inp=$("#mkPts");
+    if(inp){
+      const parse=()=>{ const s=inp.value.trim(); if(s==="") return {empty:true}; const n=Number(s.replace(",","."));
+        if(!Number.isInteger(n)) return {err:"Bitte nur ganze Punkte eingeben."}; if(n<0||n>col.max) return {err:`Die Punkte müssen zwischen 0 und ${col.max} liegen.`}; return {n}; };
+      inp.oninput=()=>{ const r=parse(); $("#mkErr").textContent=r.err||"";
+        if(r.n!=null && !isMan){ $("#mkRes").textContent=gradeFromPts(r.n,col.max,col.key); } if(r.n!=null) $("#mkPct").textContent=pctDE(r.n/col.max*100)+" %"; };
+      const commit=()=>{ const r=parse(); if(r.err){ $("#mkErr").textContent=r.err; return; }
+        col.pts ||= {};
+        if(r.empty){ delete col.pts[sid]; if(!isMan){ delete col.values[sid]; delete col.names[sid]; } }
+        else { col.pts[sid]=r.n; col.names[sid]=names[sid]; if(!isMan) col.values[sid]=gradeFromPts(r.n,col.max,col.key); }
+        store(); next(); };
+      $("#mkOk").onclick=commit; inp.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); commit(); } };
+      inp.focus(); inp.select?.();
+    }
+  }
   render(); // Tabelle im Hintergrund aktuell halten
 }
+
 /* Spalte anlegen / bearbeiten */
 function dialogCol(gid, cat, colId, examId){
   const m=marksOf(gid), col=colId?m.cols.find(c=>c.id===colId):null; if(colId && !col) return;
   cat=col?.cat||cat;
-  const used=new Set(m.cols.filter(c=>c.examId && c!==col).map(c=>c.examId));
+  const ob=!!klassOf(gid)?.ob, scale=ob?"ob":"si", c=state.cfg;
+  const used=new Set(m.cols.filter(x=>x.examId && x!==col).map(x=>x.examId));
   const exams=cat==="w"?examsAll().filter(e=>e.gid===gid && !used.has(e.id)).sort((a,b)=>a.date.localeCompare(b.date)):[];
-  const nOf=kind=>m.cols.filter(c=>c.cat==="w" && c.title.startsWith(kind)).length+1;
+  const nOf=kind=>m.cols.filter(x=>x.cat==="w" && x!==col && x.title.startsWith(kind)).length+1;
   const pre=examId?exams.find(e=>e.id===examId):null;
-  const title=col?.title ?? (pre?`${pre.kind} ${nOf(pre.kind)}`:""), date=col?.date ?? pre?.date ?? today(), selEx=col?.examId ?? pre?.id ?? "";
+  const kindOf=k=>COL_KINDS.includes(k)?k:"Sonstiges";
+  let kind = col ? (col.kind || "Sonstiges") : kindOf(pre?.kind || "Klassenarbeit");
+  const title=col?.title ?? (pre?`${pre.kind} ${nOf(pre.kind)}`:cat==="w"?`${kind} ${nOf(kind)}`:""), date=col?.date ?? pre?.date ?? today(), selEx=col?.examId ?? pre?.id ?? "";
+  const lastKey=keyById((c.lastKey||{})[scale]) || STD_KEYS.find(k=>k.scale===scale);
+  let draft = col?.key ? JSON.parse(JSON.stringify(col.key)) : {ref:lastKey.id, name:lastKey.name, scale, th:{...lastKey.th}};
+  if(draft.scale!==scale){ const s=STD_KEYS.find(k=>k.scale===scale); draft={ref:s.id, name:s.name, scale, th:{...s.th}}; }
+  const autoTitle=t=>!t || /^(Klassenarbeit|Test|Klausur|Sonstiges) \d+$/.test(t);
   $("#layer").innerHTML=`<div class="overlay"><form class="dialog" id="dlgCol">
     <h2>${col?"Spalte bearbeiten":cat==="w"?"Schriftliche Note hinzufügen":"Mündliche Note hinzufügen"}</h2>
     <p class="hint" style="margin:0">${esc(glabel(gid))}</p>
-    ${cat==="w"?`<label class="field">Klassenarbeit aus „Arbeiten“<select id="cEx"><option value="">— freie Spalte —</option>${exams.map(e=>`<option value="${e.id}" ${e.id===selEx?"selected":""}>${esc(e.kind)} · ${fmtDate(e.date)}</option>`).join("")}</select></label>`:""}
+    ${cat==="w"?`<div class="row"><label class="field">Art<select id="cKind">${COL_KINDS.map(k=>`<option ${k===kind?"selected":""}>${k}</option>`).join("")}</select></label>
+      <label class="field" style="flex:1">Klassenarbeit aus „Arbeiten“<select id="cEx"><option value="">— freie Spalte —</option>${exams.map(e=>`<option value="${e.id}" ${e.id===selEx?"selected":""}>${esc(e.kind)} · ${fmtDate(e.date)}</option>`).join("")}</select></label></div>`:""}
     <label class="field">Titel<input id="cTitle" value="${esc(title)}" placeholder="${cat==="w"?"z. B. Klassenarbeit 1, Test, HÜ":"z. B. Referat, Vokabeltest, Präsentation"}" required></label>
     <div class="row"><label class="field">Datum<input type="date" id="cDate" value="${date}" required></label>
       <label class="field">Gewichtung (Faktor)<input type="number" id="cW" min="0.25" max="10" step="0.25" value="${col?.weight??1}" style="width:110px"></label></div>
     <p class="hint" style="margin:0">Faktor 1 = normal, 2 = zählt doppelt, 0,5 = zählt halb.</p>
+    ${cat==="w"?`<fieldset class="nextBox" id="cPtsBox"><legend>Punkte und Notenschlüssel</legend>
+      <div class="row"><label class="field">Max. Punktzahl<input type="number" id="cMax" inputmode="numeric" min="1" step="1" value="${col?.max||""}" style="width:110px"></label>
+        <label class="field" style="flex:1">Notenschlüssel<select id="cKey"></select></label>
+        <button type="button" class="btn small" id="cKeyEdit" style="align-self:end">Anpassen …</button></div>
+      <div id="cPrev"></div></fieldset>`:""}
     <p class="err" id="cErr"></p>
     <div class="actions">${col?`<button type="button" class="btn danger" id="cDel">Spalte löschen</button>`:""}<span class="spacer"></span>
       <button type="button" class="btn" id="cCancel">Abbrechen</button><button class="btn primary">${col?"Speichern":"Anlegen und Noten eintragen"}</button></div></form></div>`;
   $("#cCancel").onclick=closeDialog;
-  if($("#cEx")) $("#cEx").onchange=e=>{ const ex=exams.find(x=>x.id===e.target.value); if(ex){ $("#cDate").value=ex.date; if(!col || !$("#cTitle").value) $("#cTitle").value=`${ex.kind} ${nOf(ex.kind)}`; } };
+  const maxVal=()=>{ const v=Number($("#cMax")?.value); return Number.isInteger(v)&&v>0?v:0; };
+  const fillKeys=()=>{ const sel=$("#cKey"); if(!sel) return;
+    sel.innerHTML = allKeys(scale).map(k=>`<option value="${k.id}" ${draft.ref===k.id?"selected":""}>${esc(k.name)}</option>`).join("")
+      + (draft.ref==="custom"?`<option value="custom" selected>Individuell (nur diese Arbeit)</option>`:"")
+      + `<option value="__new">Individuell …</option>`;
+    $("#cPrev").innerHTML=keyPreview(maxVal(), draft); };
+  const openEditor=()=>dialogKeyEdit({scale, th:{...draft.th}, name:"", max:maxVal(), mode:"col",
+    onDone:r=>{ if(r.keyId){ const k=keyById(r.keyId); draft={ref:k.id, name:k.name, scale, th:{...k.th}}; toast(`Notenschlüssel „${k.name}“ gespeichert`); } else draft={ref:"custom", name:"Individuell", scale, th:r.th}; fillKeys(); },
+    onCancel:fillKeys });
+  const togglePts=()=>{ const box=$("#cPtsBox"); if(box) box.style.display=POINT_KINDS.includes(kind)?"":"none"; };
+  if(cat==="w"){
+    fillKeys(); togglePts();
+    $("#cKind").onchange=e=>{ kind=e.target.value; if(autoTitle($("#cTitle").value.trim())) $("#cTitle").value=`${kind} ${nOf(kind)}`; togglePts(); };
+    $("#cMax").oninput=()=>{ $("#cPrev").innerHTML=keyPreview(maxVal(), draft); };
+    $("#cKey").onchange=e=>{ const v=e.target.value; if(v==="__new") return openEditor(); if(v==="custom") return; const k=keyById(v); draft={ref:k.id, name:k.name, scale, th:{...k.th}}; fillKeys(); };
+    $("#cKeyEdit").onclick=openEditor;
+    $("#cEx").onchange=e=>{ const ex=exams.find(x=>x.id===e.target.value); if(ex){ $("#cDate").value=ex.date; kind=kindOf(ex.kind); $("#cKind").value=kind; togglePts(); if(!col || autoTitle($("#cTitle").value.trim())) $("#cTitle").value=`${ex.kind} ${nOf(ex.kind)}`; } };
+  }
   if(col){ let armed=false; $("#cDel").onclick=e=>{ const n=Object.keys(col.values||{}).length;
     if(!armed){ armed=true; e.target.textContent=n?`Wirklich löschen? (${n} Noten)`:"Wirklich löschen?"; return; }
-    m.cols=m.cols.filter(c=>c!==col); saveMarks(gid); closeDialog(); render(); toast("Spalte gelöscht"); }; }
+    m.cols=m.cols.filter(x=>x!==col); saveMarks(gid); closeDialog(); render(); toast("Spalte gelöscht"); }; }
+  const finish=(data, recalc)=>{
+    if(col){ const wasPts=isPointCol(col); Object.assign(col, data);
+      if(isPointCol(col)){ col.pts ||= {}; col.manual ||= {};
+        if(!wasPts) Object.keys(col.values).forEach(s=>{ if(col.pts[s]==null) col.manual[s]=true; });
+        if(recalc) recomputeCol(col); }
+      saveMarks(gid); closeDialog(); render(); toast(recalc?"Gespeichert – Noten neu berechnet":"Spalte geändert"); return; }
+    const nc={id:uid8("c"), cat, ...data, values:{}, names:{}, pts:{}, manual:{}}; m.cols.push(nc); saveMarks(gid);
+    const first=gradeBook(gid).sids[0]; closeDialog(); render();
+    if(first) dialogMark(gid, "col", nc.id, first); else toast("Spalte angelegt – die Klasse hat noch keine Schüler"); };
   $("#dlgCol").onsubmit=e=>{ e.preventDefault();
     const t=$("#cTitle").value.trim(), d=$("#cDate").value, w=parseFloat(String($("#cW").value).replace(",","."))||1, ex=$("#cEx")?.value||"";
     if(!t||!d){ $("#cErr").textContent="Bitte Titel und Datum angeben."; return; }
     if(w<=0){ $("#cErr").textContent="Die Gewichtung muss größer als 0 sein."; return; }
-    if(col){ Object.assign(col,{title:t, date:d, weight:w, examId:ex||undefined}); saveMarks(gid); closeDialog(); render(); toast("Spalte geändert"); return; }
-    const nc={id:uid8("c"), cat, title:t, date:d, weight:w, examId:ex||undefined, values:{}, names:{}}; m.cols.push(nc); saveMarks(gid);
-    const first=gradeBook(gid).sids[0]; closeDialog(); render();
-    if(first) dialogMark(gid, "col", nc.id, first); else toast("Spalte angelegt – die Klasse hat noch keine Schüler"); };
+    const data={title:t, date:d, weight:w, examId:ex||undefined};
+    if(cat==="w"){ data.kind=kind;
+      if(POINT_KINDS.includes(kind)){ const mx=maxVal(); if(!mx){ $("#cErr").textContent="Bitte die maximale Punktzahl als ganze Zahl eingeben."; return; }
+        data.max=mx; data.key=JSON.parse(JSON.stringify(draft));
+        if(draft.ref!=="custom"){ c.lastKey ||= {}; c.lastKey[scale]=draft.ref; persist(); } } }
+    if(col && isPointCol({...col, ...data}) && Object.keys(col.pts||{}).length && isPointCol(col)
+       && (col.max!==data.max || JSON.stringify(col.key.th)!==JSON.stringify(data.key.th))){
+      const over=Object.entries(col.pts).filter(([,p])=>p>data.max).length;
+      if(over){ $("#cErr").textContent=`${over} Schüler haben mehr Punkte als die neue Höchstpunktzahl. Bitte zuerst deren Punkte ändern.`; return; }
+      const n=Object.keys(col.pts).filter(s=>!col.manual?.[s]).length;
+      $("#layer").insertAdjacentHTML("beforeend",`<div class="overlay" id="cfOv"><div class="dialog"><h2>Noten neu berechnen?</h2>
+        <p>Du hast die ${col.max!==data.max?"maximale Punktzahl":"den Notenschlüssel"}${col.max!==data.max && JSON.stringify(col.key.th)!==JSON.stringify(data.key.th)?" und den Notenschlüssel":""} geändert. ${n} Note${n===1?"":"n"} werden aus den eingetragenen Punkten neu berechnet. Von Hand gesetzte Noten bleiben unverändert.</p>
+        <div class="actions"><button class="btn" id="cfNo">Zurück</button><span class="spacer"></span><button class="btn primary" id="cfYes">Neu berechnen</button></div></div></div>`);
+      $("#cfNo").onclick=()=>$("#cfOv").remove(); $("#cfYes").onclick=()=>finish(data, true); return; }
+    finish(data, false); };
 }
 
 /* Planung */
@@ -1197,6 +1366,7 @@ function startNewYear(){
   const cfg=defaultCfg(); Object.assign(cfg, {name:ny.name.trim()||cfg.name, start:ny.start, half:ny.half, end:ny.end, land:c.land});
   if(ny.subj) cfg.subjects=JSON.parse(JSON.stringify(c.subjects));
   if(ny.slots) cfg.slots=JSON.parse(JSON.stringify(c.slots));
+  cfg.keys=JSON.parse(JSON.stringify(c.keys||[])); cfg.lastKey={...(c.lastKey||{})};
   cfg.ab={...c.ab, on:!!ny.ab, ref:mondayOf(ny.start)};
   const classes={}; Object.values(state.classes).forEach(k=>{ const o=ny.cls[k.id]; if(o?.keep) classes[k.id]={id:k.id, name:o.name.trim()||k.name, ob:!!o.ob, students:{...k.students}}; });
   const groups={}; if(ny.groups && ny.subj) Object.values(state.groups).forEach(g=>{ if(g.active && classes[g.classId] && cfg.subjects.some(s=>s.id===g.subjectId)) groups[g.id]={...g}; });
@@ -1204,7 +1374,7 @@ function startNewYear(){
     plans[p.id]={...p, current:{}, absent:{}, seats:Object.fromEntries(Object.entries(p.seats).filter(([,s])=>st[s])), updated:new Date().toISOString()}; });
   const old=c.name;
   replaceYear({cfg, classes2:classes, groups, plans, legacy:[]}); writeCore();
-  state.ny=null; state.view="setup"; state.step=1; state.maxStep=6; render(); window.scrollTo(0,0);
+  state.ny=null; state.view="setup"; state.step=1; state.maxStep=STEPS.length-1; render(); window.scrollTo(0,0);
   toast(`Schuljahr ${old} archiviert – jetzt Ferien und Stundenplan eintragen`);
 }
 function renderArchive(app){
@@ -1227,12 +1397,12 @@ function openArchive(id){
   if(state.pendingDel!=="o"+id){ state.pendingDel="o"+id; render(); return; }
   LS.data.archives=archives().filter(x=>x.id!==id); archiveCurrent();
   replaceYear(a.data);
-  if(state.cfg.setupDone){ state.view="today"; tick(true); } else { state.view="setup"; state.step=0; state.maxStep=6; }
+  if(state.cfg.setupDone){ state.view="today"; tick(true); } else { state.view="setup"; state.step=0; state.maxStep=STEPS.length-1; }
   render(); window.scrollTo(0,0); toast(`Gewechselt zu Schuljahr ${state.cfg.name}`);
 }
 
 /* ---------- Einrichtung / Schuljahr ---------- */
-const STEPS=[["Schuljahr",stepYear],["Ferien",stepFerien],["Fächer",stepSubjects],["Klassen",stepClasses],["Zuordnung",stepMatrix],["Zeitfenster",stepSlots],["Stundenplan",stepTT]];
+const STEPS=[["Schuljahr",stepYear],["Ferien",stepFerien],["Fächer",stepSubjects],["Klassen",stepClasses],["Zuordnung",stepMatrix],["Zeitfenster",stepSlots],["Stundenplan",stepTT],["Notenschlüssel",stepKeys]];
 function renderSetup(app){
   const s=state.step, first=!state.cfg.setupDone, last=STEPS.length-1;
   app.innerHTML=`<section class="panel setupPanel">
@@ -1717,6 +1887,10 @@ document.addEventListener("click", e=>{
     case "halfyear": { const t=today(); if(c.half && t>=c.half){ state.from=c.half; state.to=c.end; } else { state.from=c.start; state.to=c.half?iso(addDays(parseD(c.half),-1)):c.end; } render(); return; }
     case "wholeyear": state.from=c.start; state.to=c.end; render(); return;
     case "csv": return exportCSV();
+    case "keyNew": { const s=STD_KEYS.find(k=>k.scale===d.scale); return dialogKeyEdit({scale:d.scale, th:{...s.th}, name:"", mode:"setup", onDone:r=>{ render(); toast(`Notenschlüssel „${r.name}“ gespeichert`); }}); }
+    case "keyView": { const k=keyById(d.id); return dialogKeyEdit({scale:k.scale, th:{...k.th}, name:k.name, mode:"view", onDone:r=>{ render(); toast(`Notenschlüssel „${r.name}“ gespeichert`); }}); }
+    case "keyEdit": { const k=keyById(d.id); return dialogKeyEdit({scale:k.scale, th:{...k.th}, name:k.name, mode:"setup", keyId:k.id, onDone:()=>{ render(); toast("Notenschlüssel geändert"); }}); }
+    case "keyDel": { if(state.pendingDel!==d.id){ state.pendingDel=d.id; render(); return; } c.keys=userKeys().filter(k=>k.id!==d.id); state.pendingDel=null; persist(); render(); toast("Notenschlüssel gelöscht"); return; }
     case "colAdd": return dialogCol(state.cur.gid, d.cat);
     case "examGrades": { const ex=examsAll().find(e=>e.id===d.id); if(!ex||!G(ex.gid)) return;
       openCtx(ex.gid, preferredRoom(ex.gid), "grades");
