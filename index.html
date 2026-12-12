@@ -556,12 +556,12 @@ const findPlan = (gid,room) => Object.values(state.plans).find(p=>p.gid===gid &&
 function getPlan(gid, room){
   let p=findPlan(gid,room); if(p) return p;
   const g=G(gid); if(!g || !state.classes[g.classId]) return null;
-  const all=Object.values(state.plans).sort((a,b)=>(b.updated||"").localeCompare(a.updated||""));
-  const src=all.find(x=>x.gid===gid) || all.find(x=>G(x.gid)?.classId===g.classId);
-  p={id:uid8("p"), gid, room, rows:src?.rows||5, cols:src?.cols||6, seats:{...(src?.seats||{})}, gaps:{...(src?.gaps||{})}, current:{}, absent:{}, updated:new Date().toISOString()};
-  if(!src){ Object.keys(state.classes[g.classId].students).sort((a,b)=>byName(state.classes[g.classId].students[a],state.classes[g.classId].students[b])).forEach((id,i)=>{ if(i<p.rows*p.cols) p.seats[`${Math.floor(i/p.cols)}_${i%p.cols}`]=id; }); }
+  /* Jede Lerngruppe bekommt einen eigenen, unabhängigen Sitzplan (alphabetisch vorbelegt).
+     Übernahme aus anderen Plänen nur bewusst über „Sitzplan von Klasse übernehmen“. */
+  p={id:uid8("p"), gid, room, rows:5, cols:6, seats:{}, gaps:{}, current:{}, absent:{}, updated:new Date().toISOString()};
+  const st=state.classes[g.classId].students;
+  Object.keys(st).sort((a,b)=>byName(st[a],st[b])).forEach((id,i)=>{ if(i<p.rows*p.cols) p.seats[`${Math.floor(i/p.cols)}_${i%p.cols}`]=id; });
   state.plans[p.id]=p;
-  if(src) state.notice=`Neuer Sitzplan für ${glabel(gid)}${room?` in Raum ${room}`:""}: Sitzordnung übernommen von ${glabel(src.gid)}${src.room?` · Raum ${src.room}`:""}. Anpassen unter „Sitzplan“.`;
   persist(); return p;
 }
 const P = () => state.cur ? getPlan(state.cur.gid, state.cur.room) : null;
