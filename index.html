@@ -240,6 +240,10 @@ table.plan tr.todayRow td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
 .col2.even{grid-template-columns:1fr 1fr}
 @media (max-width:900px){.col2.even{grid-template-columns:1fr}}
 .panel textarea{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--bg);color:var(--ink)}
+/* v5: Sitzplan übernehmen */
+.pickrow{display:flex;gap:12px;align-items:center;justify-content:space-between;width:100%;text-align:left;border:1px solid var(--line);border-left:6px solid var(--c,var(--accent));border-radius:10px;background:var(--surface);padding:12px 14px}
+.pickrow:hover{border-color:var(--muted)}
+option.taken{color:#8a948f}
 </style>
 </head>
 <body class="locked">
@@ -654,7 +658,12 @@ function renderToday(app){
 function seatGridHTML(p, k, mode){
   let h=`<div class="grid" style="grid-template-columns:repeat(${p.cols},150px)">`;
   const seatedSids=new Set(Object.values(p.seats));
-  const options = sid => `<option value="">— leer —</option>` + Object.entries(k.students).sort((a,b)=>byName(a[1],b[1])).map(([id,n])=>`<option value="${id}" ${id===sid?"selected":""}>${esc(n)}${seatedSids.has(id)&&id!==sid?" ·":""}</option>`).join("");
+  const sorted=Object.entries(k.students).sort((a,b)=>byName(a[1],b[1]));
+  const options = sid => { const free=sorted.filter(([id])=>!seatedSids.has(id)), taken=sorted.filter(([id])=>seatedSids.has(id) && id!==sid);
+    return `<option value="">— leer —</option>`
+      + (sid && k.students[sid] ? `<option value="${sid}" selected>${esc(k.students[sid])}</option>` : "")
+      + (free.length ? `<optgroup label="Noch ohne Platz">${free.map(([id,n])=>`<option value="${id}">${esc(n)}</option>`).join("")}</optgroup>` : "")
+      + (taken.length ? `<optgroup label="Sitzt bereits (wechselt den Platz)">${taken.map(([id,n])=>`<option value="${id}" class="taken">${esc(n)} (sitzt bereits)</option>`).join("")}</optgroup>` : ""); };
   for(let r=p.rows-1;r>=0;r--) for(let col=0;col<p.cols;col++){
     const key=`${r}_${col}`, sid=p.seats[key], gap=p.gaps?.[key];
     if(mode==="edit"){
@@ -720,7 +729,6 @@ function rosterHTML(k, p){
 }
 function renderEdit(app){
   const p=P(), k=klassOf(p.gid), cid=G(p.gid).classId;
-  const others=Object.values(state.plans).filter(x=>x.id!==p.id && G(x.gid)?.active && G(x.gid)?.classId===cid);
   app.innerHTML=`
     <section class="panel">
       <div><div class="h1">Sitzplan · ${esc(glabel(p.gid))}${p.room?` · Raum ${esc(p.room)}`:""}</div>
@@ -728,7 +736,7 @@ function renderEdit(app){
       <div class="row">
         <label class="field">Reihen<input id="fRows" type="number" min="1" max="12" value="${p.rows}"></label>
         <label class="field">Plätze pro Reihe<input id="fCols" type="number" min="1" max="14" value="${p.cols}"></label>
-        ${others.length?`<label class="field">Sitzordnung übernehmen von<select id="copyFrom"><option value="">– auswählen –</option>${others.map(x=>`<option value="${x.id}">${esc(glabel(x.gid))}${x.room?" · Raum "+esc(x.room):""}</option>`).join("")}</select></label>`:""}
+        <button class="btn" data-act="copyPlan" ${Object.values(state.plans).some(x=>x.id!==p.id && G(x.gid)?.active)?"":"disabled"}>Sitzplan von Klasse übernehmen</button>
         <div class="spacer"></div>
         <button class="btn" data-act="shuffle">Zufällig verteilen</button>
         <button class="btn" data-act="fill">Freie Plätze auffüllen</button>
@@ -1283,6 +1291,31 @@ function dialogStudents(cid){
     <div class="col2">${namesFormHTML(k)}${rosterHTML(k,null)}</div>
     <div class="actions"><button class="btn primary" data-act="closeDlg">Fertig</button></div></div></div>`;
 }
+/* Sitzplan aus einer anderen Lerngruppe übernehmen: Schritt 1 Auswahl, Schritt 2 was übernommen wird */
+function dialogCopyPlan(srcId){
+  const p=P(), cid=G(p.gid).classId, k=klassOf(p.gid), seatedNow=Object.values(p.seats).filter(s=>k.students[s]).length;
+  if(!srcId){
+    const list=Object.values(state.plans).filter(x=>x.id!==p.id && G(x.gid)?.active && klassOf(x.gid))
+      .sort((a,b)=>((b.room&&b.room===p.room)-(a.room&&a.room===p.room)) || byName(glabel(a.gid)+a.room, glabel(b.gid)+b.room));
+    $("#layer").innerHTML=`<div class="overlay"><div class="dialog wide" role="dialog">
+      <h2>Sitzplan von Klasse übernehmen</h2>
+      <p class="hint">Für <b>${esc(glabel(p.gid))}${p.room?" · Raum "+esc(p.room):""}</b>. Wähle den Sitzplan, der übernommen werden soll.${p.room?" Pläne aus demselben Raum stehen oben.":""}</p>
+      <div class="list">${list.map(x=>{ const same=G(x.gid).classId===cid, xk=klassOf(x.gid), n=Object.values(x.seats).filter(s=>xk.students[s]).length;
+        return `<button class="pickrow" data-act="copyPick" data-id="${x.id}" style="--c:${subjColor(x.gid)}"><span><b>${esc(glabel(x.gid))}</b><br><span class="hint">${x.room?"Raum "+esc(x.room):"ohne Raum"} · ${x.rows} Reihen × ${x.cols} Plätze · ${n} Schüler verteilt</span></span>
+          <span class="chips">${x.room&&x.room===p.room?`<span class="tag ok">gleicher Raum</span>`:""}${same?`<span class="tag">gleiche Klasse</span>`:""}</span></button>`; }).join("")}</div>
+      <div class="actions"><button class="btn" data-act="closeDlg">Abbrechen</button></div></div></div>`;
+    return;
+  }
+  const x=state.plans[srcId]; if(!x) return; const same=G(x.gid).classId===cid;
+  $("#layer").innerHTML=`<div class="overlay"><div class="dialog" role="dialog">
+    <h2>Was soll übernommen werden?</h2>
+    <p class="hint">Von <b>${esc(glabel(x.gid))}${x.room?" · Raum "+esc(x.room):""}</b></p>
+    ${seatedNow?`<div class="notice warn">Die aktuelle Sitzordnung (${seatedNow} Schüler) wird dabei ersetzt.</div>`:""}
+    <button class="pickrow" data-act="copyDo" data-id="${x.id}" data-mode="desks"><span><b>Nur die Tische</b><br><span class="hint">Reihen, Plätze und Gänge. Alle Plätze bleiben leer – verteilen über die Auswahllisten oder „Zufällig verteilen“.</span></span></button>
+    ${same?`<button class="pickrow" data-act="copyDo" data-id="${x.id}" data-mode="full"><span><b>Kompletter Sitzplan</b><br><span class="hint">Tische und Sitzordnung der Schüler.</span></span></button>`
+      :`<p class="hint">„Kompletter Sitzplan“ gibt es nur innerhalb derselben Klasse, weil in ${esc(klassOf(x.gid).name)} andere Schüler sitzen.</p>`}
+    <div class="actions"><button class="btn" data-act="copyPlan">Zurück</button><button class="btn" data-act="closeDlg">Abbrechen</button></div></div></div>`;
+}
 function rerenderStudents(){ if(state.studDlg) dialogStudents(state.studDlg); else render(); }
 
 /* ---------- Datensicherung ---------- */
@@ -1443,6 +1476,13 @@ document.addEventListener("click", e=>{
     case "openStep": state.view="setup"; state.step=+d.n; render(); return;
     case "undo": { const u=state.undo.pop(); const x=u&&state.plans[u.pid]; if(x){ const v=x.current[u.sid]; if(v&&v[u.k]) v[u.k]--; persist(); render(); } return; }
     case "endLesson": return dialogEndLesson();
+    case "copyPlan": return dialogCopyPlan(null);
+    case "copyPick": return dialogCopyPlan(d.id);
+    case "copyDo": { const x=state.plans[d.id], k=klassOf(p.gid); if(!x) return;
+      p.rows=x.rows; p.cols=x.cols; p.gaps={...(x.gaps||{})};
+      p.seats = d.mode==="full" ? Object.fromEntries(Object.entries(x.seats).filter(([,s])=>k.students[s])) : {};
+      p.updated=new Date().toISOString(); persist(); closeDialog(); render();
+      toast(d.mode==="full"?"Kompletter Sitzplan übernommen":"Tische übernommen – Plätze sind leer"); return; }
     case "matForgot": return dialogCheck("mat", !!$("#layer").innerHTML && !!state.sc);
     case "hwCheck": { if(!$("#layer").innerHTML){ const a=activeBlock(); if(!a) return; state.sc={gid:a.gid,key:a.key,date:a.date,b:a}; return dialogCheck("hw", false); } return dialogCheck("hw", true); }
     case "hwOk": { const e=entryFor(state.sc.gid,state.sc.key); e.hwChecked=true; e.hwResult="Hausaufgaben besprochen"; saveBag("plan.",state.sc.gid); return dialogStart(); }
