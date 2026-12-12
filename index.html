@@ -460,7 +460,8 @@ function loadState(){
     state.cfg.ab=Object.assign({on:false, ref:mondayOf(today()), refIs:"A", skip:true}, state.cfg.ab||{});
     if(state.cfg.tt){ if(!LS.get("cfg").tts) state.cfg.tts=[{id:uid8("v"), from:"", tt:Object.assign({A:{},B:{}}, state.cfg.tt)}]; delete state.cfg.tt; }
     if(!Array.isArray(state.cfg.tts) || !state.cfg.tts.length) state.cfg.tts=[{id:uid8("v"), from:"", tt:{A:{},B:{}}}];
-    state.classes=LS.get("classes2",{}); state.groups=LS.get("groups",{}); state.plans=LS.get("plans",{}); state.legacy=LS.get("legacy",[]);
+    state.classes=LS.get("classes2",{}); state.groups=LS.get("groups",{});
+    Object.values(state.groups).forEach(g=>{ if(g.wW==null){ const s=state.cfg.subjects.find(x=>x.id===g.subjectId); g.wW=s?.wW??50; } }); state.plans=LS.get("plans",{}); state.legacy=LS.get("legacy",[]);
   }
   hCache.key="";
 }
@@ -895,7 +896,7 @@ function schoolMonths(){ const c=state.cfg, out=[]; if(!c.start||!c.end) return 
    Die monatlichen Noten (grades.<gid>) erscheinen automatisch als mündliche Spalten mit Faktor 1. */
 const marksOf = gid => { const m=bag("marks.", gid, {cols:[], over:{hj:{}, sj:{}}}); m.cols ||= []; m.over ||= {}; m.over.hj ||= {}; m.over.sj ||= {}; return m; };
 const saveMarks = gid => saveBag("marks.", gid);
-const wWof = gid => { const s=subj(G(gid)?.subjectId); const w=s && s.wW!=null ? +s.wW : 50; return Math.max(0,Math.min(100,w))/100; };
+const wWof = gid => { const g=G(gid), s=subj(g?.subjectId); const w=g?.wW!=null ? +g.wW : s?.wW!=null ? +s.wW : 50; return Math.max(0,Math.min(100,w))/100; };
 const numDE = (x,dec) => x==null ? "–" : x.toFixed(dec).replace(".",",");
 const fmtAvg = (x,ob) => numDE(x, ob?1:2);
 function gradeName(q){ const n=Math.round(q*4)/4, i=Math.floor(n), f=n-i;
@@ -940,7 +941,7 @@ function renderGrades(app){
       <div><div class="h1">${esc(glabel(gid))} · Noten</div>
         <div class="status">${ob?"Punkte 0–15 (Oberstufe)":"Noten 1–6 mit Tendenz, gerechnet in Viertelschritten (2+ = 1,75 · 2- = 2,25 · 2-3 = 2,5)"}</div></div>
       <div class="spacer"></div>
-      <label class="wsel">Gewichtung ${esc(s?.name||"")}: <input type="number" min="0" max="100" step="5" data-subjw="${s?.id||""}" value="${ww}"> % schriftlich · ${100-ww} % mündlich</label>
+      <label class="wsel">Gewichtung ${esc(glabel(gid))}: <input type="number" min="0" max="100" step="5" data-grpw="${gid}" value="${ww}"> % schriftlich · ${100-ww} % mündlich</label>
     </div>
     <div class="row" style="margin-bottom:12px"><span class="spacer"></span>
       <button class="btn" data-act="gradesCsv" ${cols.length?"":"disabled"}>CSV exportieren</button>
@@ -1284,9 +1285,9 @@ function stepSubjects(){
     <div class="list">${c.subjects.map(s=>{ const n=Object.values(state.groups).filter(g=>g.subjectId===s.id).reduce((a,g)=>a+groupData(g),0);
       return `<div class="li"><button class="dot" style="background:${s.color}" data-act="subjColor" data-id="${s.id}" title="Farbe ändern" aria-label="Farbe ändern"></button>
       <input data-subj="${s.id}" value="${esc(s.name)}" style="width:220px">
-      <label class="wsel">Gewichtung <input type="number" min="0" max="100" step="5" data-subjw="${s.id}" value="${s.wW??50}"> % schriftlich · ${100-(s.wW??50)} % mündlich</label><span class="spacer"></span>
+      <label class="wsel">Voreinstellung <input type="number" min="0" max="100" step="5" data-subjw="${s.id}" value="${s.wW??50}"> % schriftlich · ${100-(s.wW??50)} % mündlich</label><span class="spacer"></span>
       <button class="btn small danger" data-act="subjDel" data-id="${s.id}">${state.pendingDel===s.id?`Wirklich löschen?${n?` (${n} Einträge gehen verloren)`:""}`:"Löschen"}</button></div>`; }).join("")||`<p class="hint">Noch keine Fächer.</p>`}</div>
-    <p class="hint">Die Farbe hilft im Stundenplan und in der Tagesübersicht. Antippen wechselt die Farbe. Die Gewichtung schriftlich : mündlich gilt für alle Klassen in diesem Fach und lässt sich später auch im Reiter „Noten“ ändern.</p>`;
+    <p class="hint">Die Farbe hilft im Stundenplan und in der Tagesübersicht. Antippen wechselt die Farbe. Die Gewichtung schriftlich : mündlich ist nur eine Voreinstellung für neue Lerngruppen. Jede Lerngruppe hat ihre eigene Gewichtung (nächster Schritt oder im Reiter „Noten“).</p>`;
 }
 function stepClasses(){
   const cls=Object.values(state.classes).sort((a,b)=>byName(a.name,b.name));
@@ -1305,7 +1306,12 @@ function stepMatrix(){
   return `<p class="hint">Welches Fach unterrichtest du in welcher Klasse? Jedes Häkchen ergibt eine Lerngruppe (z. B. „7b · Mathe“) mit eigener Mitarbeit, eigenen Noten und eigenen Sitzplänen.</p>
     <div class="tablewrap"><table class="matrix"><thead><tr><th>Klasse</th>${c.subjects.map(s=>`<th style="border-bottom:3px solid ${s.color}">${esc(s.name)}</th>`).join("")}</tr></thead>
     <tbody>${cls.map(k=>`<tr><td><b>${esc(k.name)}</b></td>${c.subjects.map(s=>`<td><input type="checkbox" data-mx="${k.id}|${s.id}" ${has(k.id,s.id)?"checked":""} aria-label="${esc(k.name)} ${esc(s.name)}"></td>`).join("")}</tr>`).join("")}</tbody></table></div>
-    <p class="hint">Entfernst du ein Häkchen, bleiben bereits erfasste Stunden und Noten gespeichert und kommen zurück, wenn du es wieder setzt.</p>`;
+    <p class="hint">Entfernst du ein Häkchen, bleiben bereits erfasste Stunden und Noten gespeichert und kommen zurück, wenn du es wieder setzt.</p>
+    ${(()=>{ const gs=activeGroups().slice().sort((a,b)=>byName(glabel(a.id),glabel(b.id))); if(!gs.length) return "";
+      return `<hr class="sep"><b>Gewichtung schriftlich : mündlich je Lerngruppe</b>
+      <div class="list">${gs.map(g=>{ const w=Math.round(wWof(g.id)*100); return `<div class="li"><b style="min-width:160px">${esc(glabel(g.id))}</b>
+        <label class="wsel"><input type="number" min="0" max="100" step="5" data-grpw="${g.id}" value="${w}"> % schriftlich · ${100-w} % mündlich</label></div>`; }).join("")}</div>
+      <p class="hint">Jede Lerngruppe hat ihre eigene Gewichtung, z. B. 5a Bio unabhängig von 6a Bio. Ändern geht auch später im Reiter „Noten“.</p>`; })()}`;
 }
 function stepSlots(){
   const c=state.cfg, ab=c.ab;
@@ -1768,13 +1774,14 @@ document.addEventListener("change", e=>{
   if(t.id==="roomSel"){ if(state.cur) openCtx(state.cur.gid, t.value, null); return; }
   if(d.cfg){ c[d.cfg]=t.value; hCache.key=""; persist(); if(d.cfg==="land") render(); return; }
   if(d.fer!==undefined){ const f=c.ferien[+d.fer]; if(!f) return; f[d.fk]=t.value; if(d.fk==="from" && (!f.to || f.to<f.from)) f.to=t.value; persist(); if(d.fk!=="name") render(); return; }
-  if(d.subjw!==undefined){ const s=subj(d.subjw); if(s){ s.wW=Math.max(0,Math.min(100,Math.round(+t.value||0))); persist(); render(); } return; }
+  if(d.grpw!==undefined){ const g=G(d.grpw); if(g){ g.wW=Math.max(0,Math.min(100,Math.round(+t.value||0))); persist(); setTimeout(render,0); } return; }
+  if(d.subjw!==undefined){ const s=subj(d.subjw); if(s){ s.wW=Math.max(0,Math.min(100,Math.round(+t.value||0))); persist(); setTimeout(render,0); } return; }
   if(d.subj){ const s=subj(d.subj); if(s){ s.name=t.value.trim()||s.name; persist(); } return; }
   if(d.cls && d.ck){ const k=state.classes[d.cls]; if(!k) return; if(d.ck==="ob") k.ob=t.checked; else k.name=t.value.trim()||k.name; persist(); return; }
   if(d.mx){ const [cid,sid]=d.mx.split("|"); let g=Object.values(state.groups).find(g=>g.classId===cid && g.subjectId===sid);
-    if(t.checked){ if(g) g.active=true; else { g={id:uid8("g"), classId:cid, subjectId:sid, active:true}; state.groups[g.id]=g; } }
+    if(t.checked){ if(g) g.active=true; else { g={id:uid8("g"), classId:cid, subjectId:sid, active:true, wW:subj(sid)?.wW??50}; state.groups[g.id]=g; } }
     else if(g){ if(groupData(g) || Object.values(state.plans).some(p=>p.gid===g.id)) g.active=false; else delGroupData(g); }
-    persist(); return; }
+    persist(); render(); return; }
   if(d.slot){ const s=c.slots.find(x=>x.id===d.slot); if(!s) return; s[d.sk]=t.value;
     if(d.sk==="from" && (!s.to || s.to<=s.from)) s.to=fromMin(toMin(s.from)+45);
     c.slots.sort((a,b)=>a.from.localeCompare(b.from)); persist(); render(); return; }
