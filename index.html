@@ -273,6 +273,7 @@ table.gbook tbody tr:hover td{background:color-mix(in srgb,var(--ink) 4%,transpa
 .mkhead .btn{min-width:56px;font-size:20px}
 .gbtns{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
 .gbtns.ob{grid-template-columns:repeat(8,1fr)}
+.gbtns.z6{grid-template-columns:repeat(6,1fr)}
 .gbtn{min-height:46px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:17px;font-weight:700;cursor:pointer}
 .gbtn.sel{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .mkstats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
@@ -912,6 +913,9 @@ function avgsFor(gid, sid, cols, ob){
   const W=wavg(cols.filter(c=>c.cat==="w"),sid,ob), O=wavg(cols.filter(c=>c.cat==="o"),sid,ob), ww=wWof(gid);
   return {W, O, tot: W==null&&O==null ? null : W==null ? O : O==null ? W : ww*W+(1-ww)*O};
 }
+/* Zeugnisnoten nur ganze Noten (genau in der Mitte zugunsten des Schülers); Oberstufe ganze Punkte */
+const GR_Z=["1","2","3","4","5","6"];
+function zRound(x, ob){ if(x==null) return ""; if(ob) return roundGrade(x, true); return String(Math.max(1, Math.min(6, Math.ceil(x-0.5-1e-9)))); }
 const halfCols = cols => cols.filter(c=>inHalf(c.date,1));
 function gradeBook(gid){
   const k=klassOf(gid), ob=!!k.ob, cols=allCols(gid), m=marksOf(gid), names={};
@@ -921,7 +925,8 @@ function gradeBook(gid){
 }
 function zeugnis(gb, gid, sid, which){
   const a=avgsFor(gid, sid, which==="hj"?gb.hj:gb.cols, gb.ob), ov=gb.m.over[which][sid];
-  return {avg:a.tot, calc:roundGrade(a.tot, gb.ob), over:ov||"", shown:ov||roundGrade(a.tot, gb.ob)};
+  const calc=zRound(a.tot, gb.ob);
+  return {avg:a.tot, calc, tend:roundGrade(a.tot, gb.ob), over:ov||"", shown:ov||calc};
 }
 function renderGrades(app){
   const gid=state.cur.gid, gb=gradeBook(gid), {k, ob, cols, sids, names}=gb, s=subj(G(gid).subjectId), ww=Math.round(wWof(gid)*100);
@@ -995,18 +1000,18 @@ function trendSVG(gid, sid, gb){
 }
 /* Popup zum Eintragen: mode "col" (Note in einer Spalte) oder "z" (Zeugnisnote anpassen) */
 function dialogMark(gid, kind, id, sid){
-  const gb=gradeBook(gid), {ob, names, sids}=gb, list=ob?GR_OB:GR_SI, i=sids.indexOf(sid);
+  const gb=gradeBook(gid), {ob, names, sids}=gb, list=ob?GR_OB:kind==="z"?GR_Z:GR_SI, i=sids.indexOf(sid);
   const col = kind==="col" ? gb.cols.find(c=>c.id===id) : null; if(kind==="col" && !col) return;
   const cur = kind==="col" ? (col.values?.[sid]||"") : (gb.m.over[id][sid]||"");
   const a=avgsFor(gid,sid,gb.cols,ob), h=zeugnis(gb,gid,sid,"hj"), y=zeugnis(gb,gid,sid,"sj"), z=kind==="z"?(id==="hj"?h:y):null;
   const sub = kind==="col" ? `${col.cat==="w"?"Schriftlich":"Mündlich"} · <b>${esc(col.title)}</b> · ${fmtDate(col.date)} · Faktor ${String(+col.weight||1).replace(".",",")}`
-    : `Zeugnisnote <b>${id==="hj"?"1. Halbjahr":"Schuljahr"}</b> · Schnitt Ø ${fmtAvg(z.avg,ob)} → <b>${esc(z.calc)||"–"}</b> · ${z.over?`<span class="overmark">von Hand angepasst: ${esc(z.over)}</span>`:"berechnet"}`;
+    : `Zeugnisnote <b>${id==="hj"?"1. Halbjahr":"Schuljahr"}</b> · Schnitt Ø ${fmtAvg(z.avg,ob)}${!ob&&z.tend?` (${esc(z.tend)})`:""} → <b>${esc(z.calc)||"–"}</b> · ${z.over?`<span class="overmark">von Hand angepasst: ${esc(z.over)}</span>`:"berechnet"}`;
   $("#layer").innerHTML=`<div class="overlay"><div class="dialog wide mk" id="dlgMark">
     <div class="mkhead"><button class="btn" id="mkPrev" ${i<=0?"disabled":""} aria-label="Vorheriger Schüler">◀</button>
       <div class="mkname"><h2>${esc(names[sid])}</h2><div class="hint">${i+1} von ${sids.length}</div></div>
       <button class="btn" id="mkNext" ${i>=sids.length-1?"disabled":""} aria-label="Nächster Schüler">▶</button></div>
     <p class="hint" style="margin:0">${sub}</p>
-    <div class="gbtns ${ob?"ob":""}">${list.map(g=>`<button class="gbtn ${g===cur?"sel":""}" data-g="${g}">${g}</button>`).join("")}</div>
+    <div class="gbtns ${ob?"ob":kind==="z"?"z6":""}">${list.map(g=>`<button class="gbtn ${g===cur?"sel":""}" data-g="${g}">${g}</button>`).join("")}</div>
     <div class="mkstats">
       <div><span>Ø Schriftlich</span><b>${fmtAvg(a.W,ob)}</b></div>
       <div><span>Ø Mündlich</span><b>${fmtAvg(a.O,ob)}</b></div>
