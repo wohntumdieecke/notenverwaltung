@@ -305,6 +305,26 @@ table.keytab input{width:80px;border:1px solid var(--line);border-radius:6px;pad
 .ptsres{display:grid;gap:2px;min-width:90px}
 .ptsres span{font-size:12px;color:var(--muted)} .ptsres b{font-size:30px;line-height:1.1;justify-self:start;padding:0 4px} .ptsres small{color:var(--muted)}
 #cKey,#cEx{width:100%}
+/* Schüler-Popup, Stern, Checklisten */
+.star{color:var(--over);font-weight:800;margin-left:1px}
+.namebtn{border:0;background:none;padding:2px 0;font:inherit;font-weight:700;color:var(--ink);cursor:pointer;text-align:left;text-decoration:underline dotted var(--line);text-underline-offset:3px}
+.seatEdit .namebtn{font-size:14px}
+.li.note{align-items:flex-start}
+.ckpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 12px;max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px}
+.cklist{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;max-height:50vh;overflow:auto}
+.ckrow{display:flex;align-items:center;gap:10px;min-height:48px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px;font-weight:600;padding:6px 10px;cursor:pointer;text-align:left}
+.ckrow .box{width:26px;height:26px;border-radius:7px;border:2px solid var(--line);display:grid;place-items:center;font-weight:800;flex:none}
+.ckrow.on{background:var(--plus-bg)} .ckrow.on .box{background:var(--plus);border-color:var(--plus);color:#fff}
+.tag.ck{cursor:pointer} .tag.ck.due{background:var(--minus-bg);color:var(--minus)}
+button.tag{font:inherit;font-size:12px;font-weight:700}
+.ckitem{display:inline-flex;align-items:center;gap:6px;margin-right:8px}
+.ckbar{background:var(--plus-bg)}
+.seat.ckseat{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;cursor:pointer;font:inherit;color:var(--ink);border:2px solid var(--line)}
+.seat.ckseat .nm{font-weight:700}
+.seat.ckseat .ckmark{font-size:22px;font-weight:800;color:var(--muted)}
+.seat.ckseat.on{background:var(--plus-bg);border-color:var(--plus)} .seat.ckseat.on .ckmark{color:var(--plus)}
+.seat.ckseat.off{opacity:.45;cursor:default} .seat.ckseat.off .ckmark{font-size:11px;font-weight:500}
+.btn.danger-bg{background:var(--minus);border-color:var(--minus);color:#fff}
 </style>
 </head>
 <body class="locked">
@@ -703,7 +723,7 @@ function renderToday(app){
     return `<button class="blk ${now?"now":""} ${(done&&!now)||cx?"done":""}" data-open="${b.gid}|${esc(b.room)}" style="--c:${subjColor(b.gid)}">
       <span><span class="t">${b.from}–${b.to}</span><br><span class="hint">${slotLabel(b)}</span></span>
       <span><span class="g">${esc(glabel(b.gid))}</span><br><span class="hint">${b.room?"Raum "+esc(b.room):"ohne Raum"}</span></span>
-      <span class="chips">${cx?`<span class="tag warn">fällt aus</span>`:""}${exam.map(x=>`<span class="tag now">${esc(x.kind)}</span>`).join("")}${pend.length&&!exam.length?`<span class="tag warn">KA-Themen bekannt geben</span>`:""}${now&&!cx?`<span class="tag now">${done?"gerade beendet":"jetzt"}</span>`:""}<span class="tag ${graded?"ok":"warn"}">${graded?`Note ${monthShort(monthOf(b.date))} ✓`:"Note offen"}</span></span>
+      <span class="chips">${cx?`<span class="tag warn">fällt aus</span>`:""}${exam.map(x=>`<span class="tag now">${esc(x.kind)}</span>`).join("")}${pend.length&&!exam.length?`<span class="tag warn">KA-Themen bekannt geben</span>`:""}${now&&!cx?`<span class="tag now">${done?"gerade beendet":"jetzt"}</span>`:""}<span class="tag ${graded?"ok":"warn"}">${graded?`Note ${monthShort(monthOf(b.date))} ✓`:"Note offen"}</span>${cx?"":activeChecks(b.gid,b.date).map(cl=>ckChip(b.gid,cl,b.date)).join("")}</span>
       ${!cx&&hasPlan(e)?`<span class="pinfo">${e.topic?`<span><b>Thema:</b> ${esc(e.topic)}</span>`:""}${e.hw?`<span><b>Hausaufgaben:</b> ${esc(e.hw)}</span>`:""}${e.note?`<span><b>Bemerkung:</b> ${esc(e.note)}</span>`:""}</span>`:""}</button>`; };
   const soon=examsAll().filter(e=>e.date>=ds && daysUntil(e.date)<=21 && G(e.gid)?.active).sort((a,b)=>a.date.localeCompare(b.date));
   const missing = info.type!=="out" ? groupsInTimetable().filter(g=>!gradedIn(g.id,month)) : [];
@@ -712,6 +732,7 @@ function renderToday(app){
       <div class="status">Schuljahr ${esc(state.cfg.name)}${wk?` · <b>${wk}-Woche</b>`:""}${info.type!=="school"?` · <b>${esc(info.name)}</b>`:""}</div></div></div>
     <section class="card"><h2>Heute</h2>${blocks.length?`<div class="list">${blocks.map(b=>blk(b,true)).join("")}</div>`:`<p class="hint">${info.type==="school"?"Heute steht laut Stundenplan kein Unterricht an.":`Heute kein Unterricht: ${esc(info.name)}.`}</p>`}</section>
     ${next?`<section class="card"><h2>Nächster Unterrichtstag: ${WDL[parseD(next.ds).getDay()]}, ${fmtDate(next.ds)}${state.cfg.ab.on?` · ${weekAB(next.ds)}-Woche`:""}</h2><div class="list">${next.b.map(b=>blk(b,false)).join("")}</div></section>`:""}
+    ${(()=>{ const l=activeGroups().flatMap(g=>activeChecks(g.id).map(cl=>[g,cl])); return l.length?`<section class="card"><h2>Offene Checklisten</h2><div class="chips">${l.map(([g,cl])=>`<span class="ckitem"><span class="hint">${esc(glabel(g.id))}</span>${ckChip(g.id,cl,ds,true)}</span>`).join("")}</div></section>`:""; })()}
     ${soon.length?`<section class="card"><h2>Anstehende Arbeiten</h2><div class="chips">${soon.map(e=>`<span class="tag ${e.announced?"":"warn"}">${WD[parseD(e.date).getDay()]} ${fmtDate(e.date).slice(0,6)} · ${esc(glabel(e.gid))} · ${esc(e.kind)} (${inDays(daysUntil(e.date))})${e.announced?" · Themen ✓":""}</span>`).join("")}</div></section>`:""}
     ${missing.length?`<section class="card"><h2>Mündliche Noten ${monthName(month)}</h2><p class="hint">Noch nicht eingetragen. Die App fragt am Ende der nächsten Stunde der Lerngruppe danach.</p><div class="chips">${missing.map(g=>`<button class="tag warn" data-opengrades="${g.id}">${esc(glabel(g.id))}</button>`).join("")}</div></section>`:""}`;
 }
@@ -730,22 +751,25 @@ function seatGridHTML(p, k, mode){
     const key=`${r}_${col}`, sid=p.seats[key], gap=p.gaps?.[key];
     if(mode==="edit"){
       h+=`<div class="seat ${sid?"":"empty"}" data-seat="${key}" ${sid?'draggable="true"':""}>
-        <div class="seatEdit"><span class="lbl">Reihe ${r+1} · Platz ${col+1}</span>
+        <div class="seatEdit"><span class="lbl">Reihe ${r+1} · Platz ${col+1}</span>${sid&&k.students[sid]?`<button class="namebtn" data-stud="${sid}" title="Schüler bearbeiten">${nameStar(p.gid,sid,k.students[sid])}</button>`:""}
         ${gap?`<span class="hint">Gang / kein Tisch</span>`:`<select data-assign="${key}" aria-label="Schüler für Reihe ${r+1}, Platz ${col+1}">${options(sid)}</select>`}
         <button class="btn small" data-gap="${key}" style="margin-top:auto">${gap?"Tisch einfügen":"Kein Tisch"}</button></div></div>`;
       continue;
     }
     if(gap){ h+=`<div class="seat gap" aria-hidden="true"></div>`; continue; }
+    if(mode==="check" && sid && k.students[sid]){ const cl=state.ckCl, inL=cl.sids.includes(sid), on=!!cl.done[sid];
+      h+=`<button class="seat ckseat ${on?"on":""} ${inL?"":"off"}" data-ckseat="${sid}" ${inL?"":"disabled"}><span class="nm">${nameStar(p.gid,sid,k.students[sid])}</span><span class="ckmark">${inL?(on?"✓":"○"):"nicht in der Liste"}</span></button>`; continue; }
     if(!sid || !k.students[sid]){ h+=`<div class="seat empty" aria-hidden="true"></div>`; continue; }
     const v=p.current[sid]||{}, abs=p.absent?.[sid];
     h+=`<div class="seat ${abs?"absent":""}" data-sid="${sid}">
-      <button class="name" data-absent="${sid}" title="Antippen: als abwesend markieren">${esc(k.students[sid])}</button>
+      <button class="name" data-absent="${sid}" title="Antippen: als abwesend markieren">${nameStar(p.gid,sid,k.students[sid])}</button>
       <div class="btns">${K.map(x=>`<button class="rate ${x}" data-rate="${x}" data-sid="${sid}" aria-label="${esc(k.students[sid])}: ${x==="p"?"gut":x==="o"?"mittel":"schlecht"}" ${abs?"disabled":""}><span class="sym">${SYM[x]}</span><span class="n">${v[x]||0}</span></button>`).join("")}</div></div>`;
   }
   return h+`</div><div class="board">Tafel · Pult</div>`;
 }
 function renderLesson(app){
-  const p=P(), k=klassOf(p.gid), t=sumCurrent(p), nAbs=Object.keys(p.absent||{}).filter(s=>p.absent[s]).length;
+  const p=P(), k=klassOf(p.gid), ckm=state.ckMode?.gid===p.gid ? checksOf(p.gid).find(c=>c.id===state.ckMode.id) : null; state.ckCl=ckm;
+  const t=sumCurrent(p), nAbs=Object.keys(p.absent||{}).filter(s=>p.absent[s]).length;
   const act=activeBlock(), isAct=act && act.gid===p.gid && act.room===p.room, over=isAct && nowMin()>toMin(act.to);
   const open=Object.values(state.plans).filter(x=>x.id!==p.id && G(x.gid)?.active && planCount(x)>0);
   const e=isAct?planOf(act.gid)[act.key]:null, pend=isAct?examsPending(p.gid, today()):[];
@@ -764,12 +788,14 @@ function renderLesson(app){
         <div class="status">${fmtDate(today())} · ${status} · ${nAbs?`<b>${nAbs}</b> abwesend · `:""}Name antippen = abwesend</div></div>
       <div class="tally" aria-label="Summe dieser Stunde"><span class="chip p">+ ${t.p}</span><span class="chip o">o ${t.o}</span><span class="chip m">– ${t.m}</span></div>
       <div class="spacer"></div>
+      <button class="btn" data-act="checks">Checklisten (${activeChecks(p.gid).length})</button>
       <button class="btn" data-act="matForgot">Material vergessen</button>
       <button class="btn" data-act="undo" ${state.undo.length?"":"disabled"}>↶ Rückgängig</button>
       <button class="btn primary ${over?"pulse":""}" data-act="endLesson">${over?"Stunde ist um – abschließen":"Stunde abschließen"}</button>
     </div>
     ${strip}
-    <section class="room" aria-label="Sitzplan">${Object.keys(k.students).length?seatGridHTML(p,k,"lesson"):`<p class="hint">Die Klasse ${esc(k.name)} hat noch keine Schüler. Trage sie unter „Sitzplan“ ein.</p>`}</section>`;
+    ${ckm?`<div class="notice ckbar"><span><b>Abhaken im Sitzplan:</b> ${esc(ckm.title)} · ${ckDone(p.gid,ckm)}/${ckSids(p.gid,ckm).length} erledigt – Schüler antippen setzt oder entfernt den Haken.</span><button class="btn small" data-ckopen="${p.gid}|${ckm.id}">Liste</button><button class="btn small primary" data-act="ckModeEnd">Fertig</button></div>`:""}
+    <section class="room" aria-label="Sitzplan">${Object.keys(k.students).length?seatGridHTML(p,k,ckm?"check":"lesson"):`<p class="hint">Die Klasse ${esc(k.name)} hat noch keine Schüler. Trage sie unter „Sitzplan“ ein.</p>`}</section>`;
 }
 function updateLessonBar(){
   const t=sumCurrent(P()), tally=$(".tally"); if(!tally) return;
@@ -802,6 +828,7 @@ function renderEdit(app){
         <div class="spacer"></div>
         <button class="btn" data-act="shuffle">Zufällig verteilen</button>
         <button class="btn" data-act="fill">Freie Plätze auffüllen</button>
+        <button class="btn" data-act="checks">Checklisten (${activeChecks(p.gid).length})</button>
       </div>
       <div class="col2">${namesFormHTML(k)}${rosterHTML(k,p)}</div>
       <p class="hint">Plätze per Auswahlliste besetzen oder belegte Tische auf einen anderen Tisch ziehen (tauscht die Plätze). „Kein Tisch“ markiert Gänge.</p>
@@ -947,7 +974,7 @@ function renderGrades(app){
   const W=cols.filter(c=>c.cat==="w"), O=cols.filter(c=>c.cat==="o"), cm=monthOf(today()), c=state.cfg;
   const head=col=>`<th class="num gcol ${col.cat}"><button class="thbtn" data-col="${col.id}" title="Spalte bearbeiten">${esc(col.title)}<small>${fmtDate(col.date).slice(0,6)}${(+col.weight||1)!==1?` · ×${String(+col.weight).replace(".",",")}`:""}${col.auto?" · auto":""}${isPointCol(col)?` · ${col.max} P.`:""}</small></button></th>`;
   const cell=(col,sid)=>{ const pc=isPointCol(col), man=pc&&col.manual?.[sid], pt=pc?col.pts?.[sid]:null;
-    return `<td class="num"><button class="gcell ${man?"over":""}" data-cell="${col.id}|${sid}" aria-label="${esc(names[sid])}, ${esc(col.title)}" ${man?`title="Note von Hand"`:""}>${esc(col.values?.[sid]||"")||"·"}${pc?`<small>${pt!=null?pt+" P.":""}</small>`:""}</button></td>`; };
+    return `<td class="num"><button class="gcell ${man?"over":""}" data-cell="${col.id}|${sid}" aria-label="${esc(names[sid])}, ${esc(col.title)}" ${man?`title="Note von Hand"`:""}>${esc(col.values?.[sid]||"")||"·"}${pc?`<small>${pt!=null?fmtPts(pt)+" P.":""}</small>`:""}</button></td>`; };
   const zc=(sid,w)=>{ const z=zeugnis(gb,gid,sid,w); return `<td class="num"><button class="gcell z ${z.over?"over":""}" data-zcell="${w}|${sid}" title="${z.over?"Von Hand angepasst":"Berechnet"}">${esc(z.shown)||"·"}<small>${z.avg==null?"":"Ø "+fmtAvg(z.avg,ob)}</small></button></td>`; };
   const halfOver = c.half && today()>=c.half;
   app.innerHTML=`
@@ -959,7 +986,8 @@ function renderGrades(app){
     </div>
     <div class="row" style="margin-bottom:12px"><span class="spacer"></span>
       <button class="btn" data-act="gradesCsv" ${cols.length?"":"disabled"}>CSV exportieren</button>
-      <button class="btn" data-act="gradesNew">Mündliche Monatsnote eintragen</button></div>
+      <button class="btn" data-act="gradesNew">Mündliche Monatsnote eintragen</button>
+      <button class="btn" data-act="checks">Checklisten (${activeChecks(gid).length})</button></div>
     <section class="card"><h2>Notenliste</h2>
       ${sids.length?`<div class="tablewrap"><table class="gbook">
         <thead><tr class="grp"><th></th><th colspan="2" class="num">Zeugnis</th><th colspan="${W.length+2}" class="gw">Schriftlich · ${ww} %</th><th colspan="${O.length+2}" class="go">Mündlich · ${100-ww} %</th></tr>
@@ -967,7 +995,7 @@ function renderGrades(app){
           <th class="num avg w">Ø</th>${W.map(head).join("")}<th><button class="btn small" data-act="colAdd" data-cat="w" aria-label="Schriftliche Note hinzufügen">＋</button></th>
           <th class="num avg o">Ø</th>${O.map(head).join("")}<th><button class="btn small" data-act="colAdd" data-cat="o" aria-label="Mündliche Note hinzufügen">＋</button></th></tr></thead>
         <tbody>${sids.map(sid=>{ const a=avgsFor(gid,sid,cols,ob);
-          return `<tr><td class="namecol"><b>${esc(names[sid])}</b>${k.students[sid]?"":` <span class="hint">(entfernt)</span>`}</td>${zc(sid,"hj")}${zc(sid,"sj")}
+          return `<tr><td class="namecol"><button class="namebtn" data-stud="${sid}" title="Schüler bearbeiten">${nameStar(gid,sid,names[sid])}</button>${k.students[sid]?"":` <span class="hint">(entfernt)</span>`}</td>${zc(sid,"hj")}${zc(sid,"sj")}
           <td class="num avg w">${fmtAvg(a.W,ob)}</td>${W.map(col=>cell(col,sid)).join("")}<td></td>
           <td class="num avg o">${fmtAvg(a.O,ob)}</td>${O.map(col=>cell(col,sid)).join("")}<td></td></tr>`; }).join("")}</tbody>
       </table></div>
@@ -984,7 +1012,7 @@ function exportGradesCSV(){
   const W=cols.filter(c=>c.cat==="w"), O=cols.filter(c=>c.cat==="o"), t=col=>`${col.title} ${fmtDate(col.date)} (x${String(+col.weight||1).replace(".",",")})`;
   const lines=[["Name","Zeugnis 1. HJ","Schnitt 1. HJ","angepasst","Zeugnis Schuljahr","Schnitt Schuljahr","angepasst","Schnitt schriftlich",...W.map(t),"Schnitt mündlich",...O.map(t)].map(q).join(";")];
   sids.forEach(s=>{ const a=avgsFor(gid,s,cols,ob), h=zeugnis(gb,gid,s,"hj"), y=zeugnis(gb,gid,s,"sj");
-    lines.push([names[s],h.shown,fmtAvg(h.avg,ob),h.over?"ja":"",y.shown,fmtAvg(y.avg,ob),y.over?"ja":"",fmtAvg(a.W,ob),...W.map(c=>(c.values?.[s]||"")+(isPointCol(c)&&c.pts?.[s]!=null?` (${c.pts[s]} P.)`:"")),fmtAvg(a.O,ob),...O.map(c=>c.values?.[s]||"")].map(q).join(";")); });
+    lines.push([names[s],h.shown,fmtAvg(h.avg,ob),h.over?"ja":"",y.shown,fmtAvg(y.avg,ob),y.over?"ja":"",fmtAvg(a.W,ob),...W.map(c=>(c.values?.[s]||"")+(isPointCol(c)&&c.pts?.[s]!=null?` (${fmtPts(c.pts[s])} P.)`:"")),fmtAvg(a.O,ob),...O.map(c=>c.values?.[s]||"")].map(q).join(";")); });
   downloadFile(`Noten_${fileName(glabel(gid))}_${today()}.csv`, "﻿"+lines.join("\r\n"), "text/csv;charset=utf-8");
 }
 function setMark(gid, colId, sid, v){
@@ -1026,9 +1054,9 @@ const keyById = id => allKeys().find(k=>k.id===id);
 const isPointCol = c => !!(c && c.cat==="w" && POINT_KINDS.includes(c.kind) && c.max>0 && c.key?.th);
 const pctDE = v => String(Math.round((+v||0)*10)/10).replace(".",",");
 function gradeFromPts(pts, max, key){ const pct=pts/max*100, gs=KEY_GR[key.scale]; for(const g of gs) if(pct >= (+key.th[g]||0)-1e-9) return g; return gs[gs.length-1]; }
-const minPts = (max, pct) => Math.max(0, Math.ceil(max*(+pct||0)/100 - 1e-9));
-function keyPreview(max, key){ const gs=KEY_GR[key.scale];
-  return `<div class="kprev">${gs.map(g=>`<span><b>${g}</b> ab ${max?minPts(max,key.th[g])+" P.":pctDE(key.th[g])+" %"}</span>`).join("")}</div>`; }
+const minPts = (max, pct, half) => half ? Math.max(0, Math.ceil(max*(+pct||0)/100*2 - 1e-9)/2) : Math.max(0, Math.ceil(max*(+pct||0)/100 - 1e-9));
+function keyPreview(max, key, half){ const gs=KEY_GR[key.scale];
+  return `<div class="kprev">${gs.map(g=>`<span><b>${g}</b> ab ${max?fmtPts(minPts(max,key.th[g],half))+" P.":pctDE(key.th[g])+" %"}</span>`).join("")}</div>`; }
 function recomputeCol(col){ if(!isPointCol(col)) return; Object.entries(col.pts||{}).forEach(([sid,p])=>{ if(!col.manual?.[sid]) col.values[sid]=gradeFromPts(p, col.max, col.key); }); }
 
 /* Editor für Prozentwerte (zweites Popup über dem ersten). opts: scale, th, name, max, mode "col"|"setup"|"view", keyId, onDone(result), onCancel */
@@ -1040,7 +1068,7 @@ function dialogKeyEdit(opts){
     <p class="hint" style="margin:0">${SCALE_NAME[opts.scale]} · Prozentwerte sind „ab“-Werte${opts.max?` · max. ${opts.max} Punkte`:""}.</p>
     <div class="tablewrap"><table class="keytab"><thead><tr><th>Note</th><th class="num">ab %</th>${opts.max?`<th class="num">ab Punkte</th>`:""}</tr></thead>
       <tbody>${gs.map(g=>`<tr><td><b>${g}</b></td><td class="num">${g===low?`<span class="hint">darunter</span>`:`<input type="text" inputmode="decimal" data-kg="${g}" value="${pctDE(opts.th[g])}" ${view?"disabled":""}>`}</td>
-        ${opts.max?`<td class="num" data-kp="${g}">${g===low?"0":minPts(opts.max,opts.th[g])}</td>`:""}</tr>`).join("")}</tbody></table></div>
+        ${opts.max?`<td class="num" data-kp="${g}">${g===low?"0":fmtPts(minPts(opts.max,opts.th[g],opts.half))}</td>`:""}</tr>`).join("")}</tbody></table></div>
     ${view?"":`<label class="field">Name${opts.mode==="col"?" (nur zum Speichern nötig)":""}<input id="kName" value="${esc(opts.name||"")}" placeholder="z. B. Mathe streng"></label>`}
     <p class="err" id="kErr"></p>
     <div class="actions"><button type="button" class="btn" id="kCancel">${view?"Schließen":"Abbrechen"}</button><span class="spacer"></span>
@@ -1055,7 +1083,7 @@ function dialogKeyEdit(opts){
       th[g]=Math.round(v*10)/10; prev=v; }
     return {th, bad}; };
   $$("#dlgKey input[data-kg]").forEach(inp=>inp.oninput=()=>{ if(!opts.max) return; const v=parseFloat(inp.value.replace(",","."));
-    const td=$(`#dlgKey [data-kp="${inp.dataset.kg}"]`); if(td) td.textContent=isNaN(v)?"–":minPts(opts.max,v); });
+    const td=$(`#dlgKey [data-kp="${inp.dataset.kg}"]`); if(td) td.textContent=isNaN(v)?"–":fmtPts(minPts(opts.max,v,opts.half)); });
   const close=()=>$("#keyOv")?.remove();
   $("#kCancel").onclick=()=>{ close(); opts.onCancel?.(); };
   if(view){ $("#kCopy").onclick=()=>{ close(); dialogKeyEdit({...opts, mode:"setup", keyId:null, name:`Kopie von ${opts.name}`}); }; return; }
@@ -1093,12 +1121,12 @@ function dialogMark(gid, kind, id, sid){
   const isMan=pc && col.manual?.[sid], p0=pc ? (col.pts?.[sid] ?? "") : "";
   const entry = pc && !hand ? `
     <div class="ptsrow">
-      <label class="field">Erreichte Punkte (0–${col.max})<input id="mkPts" type="number" inputmode="numeric" pattern="[0-9]*" min="0" max="${col.max}" step="1" value="${p0}"></label>
+      <label class="field">Erreichte Punkte (0–${col.max}${col.half?", halbe erlaubt":""})<input id="mkPts" type="${col.half?"text":"number"}" inputmode="${col.half?"decimal":"numeric"}" ${col.half?"":`pattern="[0-9]*"`} min="0" max="${col.max}" step="${col.half?0.5:1}" value="${p0===""?"":col.half?fmtPts(p0):p0}"></label>
       <div class="ptsres"><span>Note</span><b id="mkRes" class="${isMan?"overmark":""}">${esc(cur)||"–"}</b><small id="mkPct">${p0!==""?pctDE(p0/col.max*100)+" %":""}</small></div>
       <button class="btn primary" id="mkOk">Speichern${i<sids.length-1?" ▶":""}</button></div>
     <div class="row">${isMan?`<span class="overmark">Note von Hand gesetzt: ${esc(cur)}</span><button class="btn small" id="mkHandDel">Handnote entfernen</button>`:""}
       <button class="btn small" id="mkHand">Note von Hand …</button></div>
-    <details class="kdet"><summary>Notenschlüssel</summary>${keyPreview(col.max, col.key)}</details>`
+    <details class="kdet"><summary>Notenschlüssel</summary>${keyPreview(col.max, col.key, col.half)}</details>`
     : `${hand?`<p class="hint" style="margin:0"><b>Note von Hand</b> – gilt unabhängig von den Punkten. <button class="btn small" id="mkHandX">Zurück zur Punkteingabe</button></p>`:""}
        <div class="gbtns ${ob?"ob":kind==="z"?"z6":""}">${list.map(g=>`<button class="gbtn ${g===cur?"sel":""}" data-g="${g}">${g}</button>`).join("")}</div>`;
   $("#layer").innerHTML=`<div class="overlay"><div class="dialog wide mk" id="dlgMark">
@@ -1137,7 +1165,7 @@ function dialogMark(gid, kind, id, sid){
     const inp=$("#mkPts");
     if(inp){
       const parse=()=>{ const s=inp.value.trim(); if(s==="") return {empty:true}; const n=Number(s.replace(",","."));
-        if(!Number.isInteger(n)) return {err:"Bitte nur ganze Punkte eingeben."}; if(n<0||n>col.max) return {err:`Die Punkte müssen zwischen 0 und ${col.max} liegen.`}; return {n}; };
+        if(isNaN(n)) return {err:"Bitte eine Zahl eingeben."}; if(col.half ? !Number.isInteger(n*2) : !Number.isInteger(n)) return {err: col.half?"Bitte ganze oder halbe Punkte eingeben (z. B. 23,5).":"Bitte nur ganze Punkte eingeben."}; if(n<0||n>col.max) return {err:`Die Punkte müssen zwischen 0 und ${col.max} liegen.`}; return {n}; };
       inp.oninput=()=>{ const r=parse(); $("#mkErr").textContent=r.err||"";
         if(r.n!=null && !isMan){ $("#mkRes").textContent=gradeFromPts(r.n,col.max,col.key); } if(r.n!=null) $("#mkPct").textContent=pctDE(r.n/col.max*100)+" %"; };
       const commit=()=>{ const r=parse(); if(r.err){ $("#mkErr").textContent=r.err; return; }
@@ -1181,27 +1209,30 @@ function dialogCol(gid, cat, colId, examId){
       <div class="row"><label class="field">Max. Punktzahl<input type="number" id="cMax" inputmode="numeric" min="1" step="1" value="${col?.max||""}" style="width:110px"></label>
         <label class="field" style="flex:1">Notenschlüssel<select id="cKey"></select></label>
         <button type="button" class="btn small" id="cKeyEdit" style="align-self:end">Anpassen …</button></div>
+      <label class="check"><input type="checkbox" id="cHalf" ${col?.half?"checked":""}> Halbe Punkte erlauben</label>
       <div id="cPrev"></div></fieldset>`:""}
     <p class="err" id="cErr"></p>
     <div class="actions">${col?`<button type="button" class="btn danger" id="cDel">Spalte löschen</button>`:""}<span class="spacer"></span>
       <button type="button" class="btn" id="cCancel">Abbrechen</button><button class="btn primary">${col?"Speichern":"Anlegen und Noten eintragen"}</button></div></form></div>`;
   $("#cCancel").onclick=closeDialog;
+  const halfVal=()=>!!$("#cHalf")?.checked;
   const maxVal=()=>{ const v=Number($("#cMax")?.value); return Number.isInteger(v)&&v>0?v:0; };
   const fillKeys=()=>{ const sel=$("#cKey"); if(!sel) return;
     sel.innerHTML = allKeys(scale).map(k=>`<option value="${k.id}" ${draft.ref===k.id?"selected":""}>${esc(k.name)}</option>`).join("")
       + (draft.ref==="custom"?`<option value="custom" selected>Individuell (nur diese Arbeit)</option>`:"")
       + `<option value="__new">Individuell …</option>`;
-    $("#cPrev").innerHTML=keyPreview(maxVal(), draft); };
-  const openEditor=()=>dialogKeyEdit({scale, th:{...draft.th}, name:"", max:maxVal(), mode:"col",
+    $("#cPrev").innerHTML=keyPreview(maxVal(), draft, halfVal()); };
+  const openEditor=()=>dialogKeyEdit({scale, th:{...draft.th}, name:"", max:maxVal(), half:halfVal(), mode:"col",
     onDone:r=>{ if(r.keyId){ const k=keyById(r.keyId); draft={ref:k.id, name:k.name, scale, th:{...k.th}}; toast(`Notenschlüssel „${k.name}“ gespeichert`); } else draft={ref:"custom", name:"Individuell", scale, th:r.th}; fillKeys(); },
     onCancel:fillKeys });
   const togglePts=()=>{ const box=$("#cPtsBox"); if(box) box.style.display=POINT_KINDS.includes(kind)?"":"none"; };
   if(cat==="w"){
     fillKeys(); togglePts();
     $("#cKind").onchange=e=>{ kind=e.target.value; if(autoTitle($("#cTitle").value.trim())) $("#cTitle").value=`${kind} ${nOf(kind)}`; togglePts(); };
-    $("#cMax").oninput=()=>{ $("#cPrev").innerHTML=keyPreview(maxVal(), draft); };
+    $("#cMax").oninput=()=>{ $("#cPrev").innerHTML=keyPreview(maxVal(), draft, halfVal()); };
     $("#cKey").onchange=e=>{ const v=e.target.value; if(v==="__new") return openEditor(); if(v==="custom") return; const k=keyById(v); draft={ref:k.id, name:k.name, scale, th:{...k.th}}; fillKeys(); };
     $("#cKeyEdit").onclick=openEditor;
+    $("#cHalf").onchange=()=>{ $("#cPrev").innerHTML=keyPreview(maxVal(), draft, halfVal()); };
     $("#cEx").onchange=e=>{ const ex=exams.find(x=>x.id===e.target.value); if(ex){ $("#cDate").value=ex.date; kind=kindOf(ex.kind); $("#cKind").value=kind; togglePts(); if(!col || autoTitle($("#cTitle").value.trim())) $("#cTitle").value=`${ex.kind} ${nOf(ex.kind)}`; } };
   }
   if(col){ let armed=false; $("#cDel").onclick=e=>{ const n=Object.keys(col.values||{}).length;
@@ -1223,7 +1254,8 @@ function dialogCol(gid, cat, colId, examId){
     const data={title:t, date:d, weight:w, examId:ex||undefined};
     if(cat==="w"){ data.kind=kind;
       if(POINT_KINDS.includes(kind)){ const mx=maxVal(); if(!mx){ $("#cErr").textContent="Bitte die maximale Punktzahl als ganze Zahl eingeben."; return; }
-        data.max=mx; data.key=JSON.parse(JSON.stringify(draft));
+        data.max=mx; data.half=halfVal(); data.key=JSON.parse(JSON.stringify(draft));
+        if(col && !data.half){ const hp=Object.values(col.pts||{}).filter(p=>!Number.isInteger(p)).length; if(hp){ $("#cErr").textContent=`${hp} Schüler haben halbe Punkte. Bitte zuerst deren Punkte ändern oder halbe Punkte erlaubt lassen.`; return; } }
         if(draft.ref!=="custom"){ c.lastKey ||= {}; c.lastKey[scale]=draft.ref; persist(); } } }
     if(col && isPointCol({...col, ...data}) && Object.keys(col.pts||{}).length && isPointCol(col)
        && (col.max!==data.max || JSON.stringify(col.key.th)!==JSON.stringify(data.key.th))){
@@ -1237,6 +1269,139 @@ function dialogCol(gid, cat, colId, examId){
     finish(data, false); };
 }
 
+/* ---------- Schüler: Kommentare & Popup ---------- */
+const notesOf = cid => bag("notes.", cid, []);
+const saveNotes = cid => saveBag("notes.", cid);
+const visNotes = (gid, sid) => { const g=G(gid); return g ? notesOf(g.classId).filter(n=>n.sid===sid && (!n.gid || n.gid===gid)) : []; };
+const starOf = (gid, sid) => visNotes(gid, sid).length ? "*" : "";
+const nameStar = (gid, sid, name) => `${esc(name)}${starOf(gid,sid)?`<span class="star" title="Kommentar vorhanden">*</span>`:""}`;
+const fmtPts = p => String(p).replace(".",",");
+function dialogStudent(gid, sid){
+  const g=G(gid), k=klassOf(gid), gb=gradeBook(gid), ob=gb.ob;
+  const sids=Object.keys(k.students).sort((a,b)=>byName(k.students[a],k.students[b])); if(!sids.includes(sid)) sids.push(sid);
+  const i=sids.indexOf(sid), name=k.students[sid] || gb.names[sid] || "?";
+  const row=aggregate(k, lessonsOf(gid)).find(r=>r.sid===sid) || {p:0,o:0,m:0,present:0};
+  const nL=lessonsOf(gid).length, hw=hwOf(gid).filter(h=>h.sids.includes(sid)).sort((a,b)=>a.date.localeCompare(b.date)), mat=matOf(gid).counts[sid]||0;
+  const a=avgsFor(gid,sid,gb.cols,ob), h=zeugnis(gb,gid,sid,"hj"), y=zeugnis(gb,gid,sid,"sj");
+  const notes=visNotes(gid,sid).sort((x,z)=>z.date.localeCompare(x.date));
+  $("#layer").innerHTML=`<div class="overlay"><div class="dialog wide mk" id="dlgStud">
+    <div class="mkhead"><button class="btn" id="sPrev" ${i<=0?"disabled":""} aria-label="Vorheriger Schüler">◀</button>
+      <div class="mkname"><h2>${nameStar(gid,sid,name)}</h2><div class="hint">${esc(glabel(gid))} · ${i+1} von ${sids.length}</div></div>
+      <button class="btn" id="sNext" ${i>=sids.length-1?"disabled":""} aria-label="Nächster Schüler">▶</button></div>
+    ${k.students[sid]?`<div class="row"><label class="field" style="flex:1">Name (gilt für die Klasse ${esc(k.name)} in allen Fächern)<input id="sName" value="${esc(name)}"></label><button class="btn" id="sNameSave" style="align-self:end">Name speichern</button></div>`
+      :`<p class="hint">Dieser Schüler ist nicht mehr in der Klasse.</p>`}
+    <div class="mkstats">
+      <div><span>Mitarbeit</span><b><span style="color:var(--plus)">+${row.p}</span> <span style="color:var(--mid)">o${row.o}</span> <span style="color:var(--minus)">–${row.m}</span></b><small>anwesend ${row.present}/${nL} Std.</small></div>
+      <div><span>Hausaufgaben vergessen</span><b>${hw.length}×</b><small>${hw.length?hw.map(x=>fmtDate(x.date).slice(0,6)).join(", "):"–"}</small></div>
+      <div><span>Material vergessen</span><b>${mat}×</b></div>
+      <div><span>Zeugnis HJ / SJ</span><b><span class="${h.over?"overmark":""}">${esc(h.shown)||"–"}</span> / <span class="${y.over?"overmark":""}">${esc(y.shown)||"–"}</span></b><small>Ø schriftl. ${fmtAvg(a.W,ob)} · mündl. ${fmtAvg(a.O,ob)}</small></div>
+    </div>
+    ${trendSVG(gid, sid, gb)}
+    <fieldset class="nextBox"><legend>Kommentare</legend>
+      ${notes.length?`<div class="list">${notes.map(n=>`<div class="li note"><b>${fmtDate(n.date)}</b><span style="flex:1;white-space:pre-wrap">${esc(n.text)}</span>
+        <span class="tag">${n.gid?esc(glabel(n.gid)):"alle Fächer"}</span><button class="btn small danger" data-ndel="${n.id}">${state.pendingDel===n.id?"Wirklich löschen?":"Löschen"}</button></div>`).join("")}</div>`:`<p class="hint">Noch keine Kommentare.</p>`}
+      <div class="row" style="align-items:end"><label class="field">Datum<input type="date" id="nDate" value="${today()}"></label>
+        <label class="field" style="flex:1">Neuer Kommentar<textarea id="nText" rows="2" placeholder="z. B. Elterngespräch, arbeitet seit den Ferien besser mit"></textarea></label></div>
+      <div class="row"><label class="check"><input type="checkbox" id="nOnly" checked> gilt nur für diese Lerngruppe (${esc(glabel(gid))})</label><span class="spacer"></span><button class="btn primary" id="nAdd">Kommentar speichern</button></div>
+    </fieldset>
+    <div class="actions"><span class="spacer"></span><button class="btn primary" id="sDone">Fertig</button></div></div></div>`;
+  const go=s=>{ state.pendingDel=null; dialogStudent(gid, s); };
+  $("#sPrev").onclick=()=>go(sids[i-1]); $("#sNext").onclick=()=>go(sids[i+1]);
+  $("#sDone").onclick=()=>{ state.pendingDel=null; closeDialog(); render(); };
+  if($("#sNameSave")) $("#sNameSave").onclick=()=>{ const v=$("#sName").value.trim(); if(!v) return; k.students[sid]=v; persist(); go(sid); render(); toast("Name geändert"); };
+  $("#nAdd").onclick=()=>{ const t=$("#nText").value.trim(); if(!t){ $("#nText").focus(); return; }
+    notesOf(g.classId).push({id:uid8("n"), sid, date:$("#nDate").value||today(), text:t, gid:$("#nOnly").checked?gid:null}); saveNotes(g.classId); go(sid); render(); toast("Kommentar gespeichert"); };
+  $$("#dlgStud [data-ndel]").forEach(b=>b.onclick=()=>{ const id=b.dataset.ndel; if(state.pendingDel!==id){ state.pendingDel=id; dialogStudent(gid,sid); return; }
+    state.bags["notes."+g.classId]=notesOf(g.classId).filter(n=>n.id!==id); saveNotes(g.classId); go(sid); render(); toast("Kommentar gelöscht"); });
+  $$("#dlgStud .thit").forEach(x=>x.onclick=()=>{ $("#mkTip").textContent=x.dataset.tip; });
+  render();
+}
+
+/* ---------- Checklisten ---------- */
+const checksOf = gid => bag("checks.", gid, []);
+const saveChecks = gid => saveBag("checks.", gid);
+const ckSids = (gid, cl) => { const k=klassOf(gid); return cl.sids.filter(s=>k?.students[s]); };
+const ckDone = (gid, cl) => ckSids(gid,cl).filter(s=>cl.done[s]).length;
+const ckAll = (gid, cl) => { const s=ckSids(gid,cl); return s.length>0 && s.every(x=>cl.done[x]); };
+const ckActive = (gid, cl, ds=today()) => cl.from<=ds && !ckAll(gid,cl);
+const ckDue = (cl, ds=today()) => cl.due && ds>=cl.due;
+const activeChecks = (gid, ds=today()) => checksOf(gid).filter(cl=>ckActive(gid,cl,ds)).sort((a,b)=>(a.due||"9").localeCompare(b.due||"9"));
+const ckChip = (gid, cl, ds=today(), btn=false) => { const tag=btn?"button":"span";
+  return `<${tag} class="tag ck ${ckDue(cl,ds)?"warn due":""}" ${btn?`data-ckopen="${gid}|${cl.id}"`:""}>☑ ${esc(cl.title)} · ${ckDone(gid,cl)}/${ckSids(gid,cl).length}${cl.due?` · fällig ${fmtDate(cl.due).slice(0,6)}`:""}</${tag}>`; };
+function dialogChecks(gid){
+  const all=checksOf(gid).slice().sort((a,b)=>(ckAll(gid,a)-ckAll(gid,b)) || (a.due||"9").localeCompare(b.due||"9")), t=today();
+  $("#layer").innerHTML=`<div class="overlay"><div class="dialog wide" id="dlgChecks">
+    <h2>Checklisten · ${esc(glabel(gid))}</h2>
+    ${all.length?`<div class="list">${all.map(cl=>{ const n=ckSids(gid,cl).length, d=ckDone(gid,cl), done=ckAll(gid,cl);
+      const st= done?`<span class="tag ok">alle erledigt</span>` : cl.from>t?`<span class="tag">gültig ab ${fmtDate(cl.from)}</span>` : ckDue(cl)?`<span class="tag warn">fällig!</span>`:`<span class="tag now">aktiv</span>`;
+      return `<div class="li"><span style="flex:1"><b>${esc(cl.title)}</b><br><span class="hint">${d}/${n} erledigt · ab ${fmtDate(cl.from)}${cl.due?` · fällig ${fmtDate(cl.due)}`:""}</span></span>${st}
+        <button class="btn small primary" data-ckv="${cl.id}">Öffnen</button><button class="btn small" data-cke="${cl.id}">Bearbeiten</button>
+        <button class="btn small danger" data-ckd="${cl.id}">${state.pendingDel===cl.id?"Wirklich löschen?":"Löschen"}</button></div>`; }).join("")}</div>`
+      :`<p class="hint">Noch keine Checklisten – z. B. für Einverständniserklärungen, eingesammelte Hefte oder Geld für den Ausflug.</p>`}
+    <div class="actions"><button class="btn primary" id="ckNew">+ Neue Checkliste</button><span class="spacer"></span><button class="btn" id="ckClose">Schließen</button></div></div></div>`;
+  $("#ckNew").onclick=()=>dialogCheckEdit(gid, null);
+  $("#ckClose").onclick=()=>{ state.pendingDel=null; closeDialog(); render(); };
+  $$("#dlgChecks [data-ckv]").forEach(b=>b.onclick=()=>dialogCheckView(gid, b.dataset.ckv));
+  $$("#dlgChecks [data-cke]").forEach(b=>b.onclick=()=>dialogCheckEdit(gid, b.dataset.cke));
+  $$("#dlgChecks [data-ckd]").forEach(b=>b.onclick=()=>{ const id=b.dataset.ckd; if(state.pendingDel!==id){ state.pendingDel=id; dialogChecks(gid); return; }
+    state.pendingDel=null; state.bags["checks."+gid]=checksOf(gid).filter(c=>c.id!==id); saveChecks(gid); if(state.ckMode?.id===id) state.ckMode=null; dialogChecks(gid); render(); toast("Checkliste gelöscht"); });
+}
+function dialogCheckEdit(gid, id){
+  const k=klassOf(gid), cl=id?checksOf(gid).find(c=>c.id===id):null, roster=Object.entries(k.students).sort((a,b)=>byName(a[1],b[1]));
+  const sel=new Set(cl?cl.sids:roster.map(([s])=>s)), whole=!cl || roster.every(([s])=>sel.has(s));
+  $("#layer").innerHTML=`<div class="overlay"><form class="dialog wide" id="dlgCkEdit">
+    <h2>${cl?"Checkliste bearbeiten":"Neue Checkliste"} · ${esc(glabel(gid))}</h2>
+    <label class="field">Titel<input id="ckT" value="${esc(cl?.title||"")}" placeholder="z. B. Einverständniserklärung Ausflug" required></label>
+    <div class="row"><label class="field">Gültig ab<input type="date" id="ckF" value="${cl?.from||today()}" required></label>
+      <label class="field">Fällig am<input type="date" id="ckD" value="${cl?.due||""}" required></label></div>
+    <div class="row"><label class="check"><input type="radio" name="ckW" value="all" ${whole?"checked":""}> ganze Klasse (${roster.length})</label>
+      <label class="check"><input type="radio" name="ckW" value="sel" ${whole?"":"checked"}> einzelne Schüler auswählen</label></div>
+    <div class="ckpick" id="ckPick" style="${whole?"display:none":""}">${roster.map(([s,n])=>`<label class="check"><input type="checkbox" data-cks="${s}" ${sel.has(s)?"checked":""}> ${esc(n)}</label>`).join("")}</div>
+    ${cl?"":`<div class="row"><span class="hint">Zu Beginn:</span><label class="check"><input type="radio" name="ckS" value="none" checked> noch keiner abgehakt</label>
+      <label class="check"><input type="radio" name="ckS" value="all"> alle schon abgehakt</label></div>`}
+    <p class="err" id="ckErr"></p>
+    <div class="actions"><button type="button" class="btn" id="ckBack">Zurück</button><span class="spacer"></span><button class="btn primary">${cl?"Speichern":"Anlegen"}</button></div></form></div>`;
+  $$('#dlgCkEdit input[name="ckW"]').forEach(r=>r.onchange=()=>{ $("#ckPick").style.display=$('#dlgCkEdit input[name="ckW"]:checked').value==="sel"?"":"none"; });
+  $("#ckBack").onclick=()=>dialogChecks(gid);
+  $("#dlgCkEdit").onsubmit=e=>{ e.preventDefault();
+    const title=$("#ckT").value.trim(), from=$("#ckF").value, due=$("#ckD").value, w=$('#dlgCkEdit input[name="ckW"]:checked').value;
+    const sids = w==="all" ? roster.map(([s])=>s) : $$("#dlgCkEdit [data-cks]").filter(x=>x.checked).map(x=>x.dataset.cks);
+    if(!title||!from||!due) return $("#ckErr").textContent="Bitte Titel, „gültig ab“ und Fälligkeitsdatum angeben.";
+    if(due<from) return $("#ckErr").textContent="Das Fälligkeitsdatum liegt vor „gültig ab“.";
+    if(!sids.length) return $("#ckErr").textContent="Bitte mindestens einen Schüler auswählen.";
+    if(cl){ Object.assign(cl,{title, from, due, sids}); }
+    else { const done={}; if($('#dlgCkEdit input[name="ckS"]:checked').value==="all") sids.forEach(s=>done[s]=true);
+      checksOf(gid).push({id:uid8("k"), title, from, due, sids, done, created:today()}); }
+    saveChecks(gid); dialogChecks(gid); render(); toast(cl?"Checkliste geändert":"Checkliste angelegt"); };
+}
+function ckToggle(gid, cl, sid){
+  if(cl.done[sid]) delete cl.done[sid]; else cl.done[sid]=true; saveChecks(gid);
+  if(ckAll(gid,cl)){
+    $("#layer").insertAdjacentHTML("beforeend",`<div class="overlay" id="ckAllOv"><div class="dialog"><h2>Alle erledigt</h2>
+      <p>Alle Schüler der Checkliste „${esc(cl.title)}“ sind abgehakt. Soll die Checkliste gelöscht werden?</p>
+      <div class="actions"><button class="btn" id="ckKeep">Behalten</button><span class="spacer"></span><button class="btn primary danger-bg" id="ckKill">Löschen</button></div></div></div>`);
+    $("#ckKeep").onclick=()=>{ $("#ckAllOv").remove(); };
+    $("#ckKill").onclick=()=>{ state.bags["checks."+gid]=checksOf(gid).filter(c=>c.id!==cl.id); saveChecks(gid); if(state.ckMode?.id===cl.id) state.ckMode=null; closeDialog(); render(); toast("Checkliste gelöscht"); };
+    return true; }
+  return false;
+}
+function dialogCheckView(gid, id){
+  const k=klassOf(gid), cl=checksOf(gid).find(c=>c.id===id); if(!cl) return dialogChecks(gid);
+  const sids=ckSids(gid,cl).sort((a,b)=>byName(k.students[a],k.students[b])), hide=!!state.ckHide, vis=hide?sids.filter(s=>!cl.done[s]):sids, d=ckDone(gid,cl);
+  $("#layer").innerHTML=`<div class="overlay"><div class="dialog wide" id="dlgCkView">
+    <h2>☑ ${esc(cl.title)}</h2>
+    <p class="hint" style="margin:0">${esc(glabel(gid))} · <b>${d}/${sids.length}</b> erledigt · gültig ab ${fmtDate(cl.from)} · ${ckDue(cl)?`<span class="tag warn">fällig seit ${fmtDate(cl.due)}</span>`:`fällig ${fmtDate(cl.due)}`}</p>
+    <div class="row"><label class="check"><input type="checkbox" id="ckHide" ${hide?"checked":""}> Erledigte ausblenden</label><span class="spacer"></span>
+      <button class="btn" id="ckSeat">Im Sitzplan abhaken</button></div>
+    <div class="cklist">${vis.map(s=>`<button class="ckrow ${cl.done[s]?"on":""}" data-ckt="${s}"><span class="box">${cl.done[s]?"✓":""}</span>${nameStar(gid,s,k.students[s])}</button>`).join("")||`<p class="hint">Alle erledigt.</p>`}</div>
+    <div class="actions"><button class="btn" id="ckBack">Alle Checklisten</button><button class="btn" id="ckEdit">Bearbeiten</button><span class="spacer"></span><button class="btn primary" id="ckClose">Schließen</button></div></div></div>`;
+  $("#ckHide").onchange=e=>{ state.ckHide=e.target.checked; dialogCheckView(gid,id); };
+  $("#ckBack").onclick=()=>dialogChecks(gid); $("#ckEdit").onclick=()=>dialogCheckEdit(gid,id);
+  $("#ckClose").onclick=()=>{ closeDialog(); render(); };
+  $("#ckSeat").onclick=()=>{ closeDialog(); state.ckMode={gid, id}; openCtx(gid, state.cur?.gid===gid?state.cur.room:preferredRoom(gid), "lesson"); };
+  $$("#dlgCkView [data-ckt]").forEach(b=>b.onclick=()=>{ if(!ckToggle(gid, cl, b.dataset.ckt)) dialogCheckView(gid,id); render(); });
+}
+
 /* Planung */
 function renderPlan(app){
   const gid=state.cur.gid, pl=planOf(gid), c=state.cfg, t=today();
@@ -1245,13 +1410,14 @@ function renderPlan(app){
   const orphans=Object.entries(pl).filter(([k,v])=>!keys.has(k) && hasPlan(v)).sort((a,b)=>a[0].localeCompare(b[0]));
   const upcoming=all.filter(b=>b.date>=t && !pl[b.key]?.cancelled).length;
   let prev=state.planPast ? c.start : t, rows="";
+  const ckAt={}; checksOf(gid).filter(cl=>!ckAll(gid,cl) && cl.due).forEach(cl=>{ const b=all.find(x=>x.date>=cl.due && !pl[x.key]?.cancelled); if(b) (ckAt[b.key] ||= []).push(cl); });
   list.forEach(b=>{
     c.ferien.filter(f=>f.from && f.from>prev && f.from<=b.date).forEach(f=>rows+=`<tr class="sepRow"><td colspan="5">${esc(f.name||"Ferien")} · ${fmtDate(f.from)}–${fmtDate(f.to)}</td></tr>`);
     versions().filter(v=>v.from && v.from>prev && v.from<=b.date).forEach(v=>rows+=`<tr class="sepRow ver"><td colspan="5">Neuer Stundenplan ab ${fmtDate(v.from)}</td></tr>`);
     prev=b.date;
     const e=pl[b.key]||{}, cx=e.cancelled, ex=examOn(gid,b.date), inp=(k,ph)=>`<input data-pl="${b.key}" data-pk="${k}" value="${esc(e[k]||"")}" placeholder="${ph}">`;
     rows+=`<tr class="${cx?"cx":""} ${b.date===t?"todayRow":""}">
-      <td><b>${WD[parseD(b.date).getDay()]} ${fmtDate(b.date).slice(0,6)}</b><br><span class="hint">${slotLabel(b)}${b.room?" · "+esc(b.room):""}</span></td>
+      <td><b>${WD[parseD(b.date).getDay()]} ${fmtDate(b.date).slice(0,6)}</b><br><span class="hint">${slotLabel(b)}${b.room?" · "+esc(b.room):""}</span>${(ckAt[b.key]||[]).map(cl=>`<br><button class="tag ck warn" data-ckopen="${gid}|${cl.id}">☑ ${esc(cl.title)} fällig</button>`).join("")}</td>
       <td>${cx?`<span class="tag warn">fällt aus</span>`:inp("topic","Thema")}${ex.map(x=>`<span class="tag now" style="margin-top:4px;display:inline-block">${esc(x.kind)}</span>`).join("")}</td>
       <td>${cx?"":inp("hw","Hausaufgaben (fällig)")}</td>
       <td>${cx?"":inp("note","Bemerkung")}</td>
@@ -1522,7 +1688,7 @@ function finishSetup(){
   state.view="today"; state.lastKey=undefined; state.pendingDel=null; tick(true); render(); window.scrollTo(0,0);
 }
 function delGroupData(g){ Object.values(state.plans).forEach(p=>{ if(p.gid===g.id) delete state.plans[p.id]; }); LS.del("mb.lessons."+g.id); LS.del("grades."+g.id); delete state.lessons[g.id]; delete state.grades[g.id]; delete state.groups[g.id];
-  ["plan.","hwmiss.","material.","marks."].forEach(x=>{ LS.del(x+g.id); delete state.bags[x+g.id]; });
+  ["plan.","hwmiss.","material.","marks.","checks."].forEach(x=>{ LS.del(x+g.id); delete state.bags[x+g.id]; });
   const ex=examsAll(); if(ex.some(e=>e.gid===g.id)){ state.bags.exams=ex.filter(e=>e.gid!==g.id); saveBag("exams",""); }
   state.cfg.tts.forEach(v=>["A","B"].forEach(w=>{ const tt=v.tt[w]||{}; for(const k in tt) if(tt[k]?.gid===g.id) delete tt[k]; })); }
 
@@ -1806,6 +1972,9 @@ document.addEventListener("click", e=>{
   if(d.step!==undefined){ state.step=+d.step; state.pendingDel=null; render(); return; }
   if(d.open){ const [gid,...r]=d.open.split("|"); return openCtx(gid, r.join("|"), "lesson"); }
   if(d.opengrades){ return openCtx(d.opengrades, preferredRoom(d.opengrades), "grades"); }
+  if(d.stud && state.cur){ return dialogStudent(state.cur.gid, d.stud); }
+  if(d.ckopen){ const [g,cid]=d.ckopen.split("|"); return dialogCheckView(g, cid); }
+  if(d.ckseat && state.ckMode){ const cl=checksOf(state.ckMode.gid).find(c=>c.id===state.ckMode.id); if(cl){ ckToggle(state.ckMode.gid, cl, d.ckseat); render(); } return; }
   if(d.editround){ return dialogGrades(state.cur.gid, {roundId:d.editround}); }
   if(d.col && state.cur){ return d.col.startsWith("r:") ? dialogGrades(state.cur.gid, {roundId:d.col.slice(2)}) : dialogCol(state.cur.gid, null, d.col); }
   if(d.cell && state.cur){ const [cid,sid]=d.cell.split("|"); return dialogMark(state.cur.gid, "col", cid, sid); }
@@ -1891,6 +2060,8 @@ document.addEventListener("click", e=>{
     case "keyView": { const k=keyById(d.id); return dialogKeyEdit({scale:k.scale, th:{...k.th}, name:k.name, mode:"view", onDone:r=>{ render(); toast(`Notenschlüssel „${r.name}“ gespeichert`); }}); }
     case "keyEdit": { const k=keyById(d.id); return dialogKeyEdit({scale:k.scale, th:{...k.th}, name:k.name, mode:"setup", keyId:k.id, onDone:()=>{ render(); toast("Notenschlüssel geändert"); }}); }
     case "keyDel": { if(state.pendingDel!==d.id){ state.pendingDel=d.id; render(); return; } c.keys=userKeys().filter(k=>k.id!==d.id); state.pendingDel=null; persist(); render(); toast("Notenschlüssel gelöscht"); return; }
+    case "checks": return state.cur && dialogChecks(state.cur.gid);
+    case "ckModeEnd": state.ckMode=null; render(); return;
     case "colAdd": return dialogCol(state.cur.gid, d.cat);
     case "examGrades": { const ex=examsAll().find(e=>e.id===d.id); if(!ex||!G(ex.gid)) return;
       openCtx(ex.gid, preferredRoom(ex.gid), "grades");
