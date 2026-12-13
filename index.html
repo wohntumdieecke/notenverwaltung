@@ -350,6 +350,13 @@ table.gbook tfoot small{display:block;font-weight:500;font-size:11px;color:var(-
 .infoStrip .bannerHead{font-size:13px;font-weight:700;color:var(--muted)}
 .infoStrip .duerow{background:var(--minus-bg);border-radius:8px;padding:6px 8px}
 .infoStrip .duerow b,.infoStrip .duerow strong{color:var(--minus)}
+.cloudBox{display:grid;gap:10px}
+.cloudBox .cloudRow{align-items:end;flex-wrap:wrap}
+.cloudSteps{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.cloudSteps .ok{color:var(--plus)} .cloudSteps .bad{color:var(--minus);font-weight:600}
+.cloudBox .okmsg{color:var(--plus);font-weight:700;margin:6px 0 0}
+.adminTxt textarea{width:100%;font:13px/1.4 ui-monospace,Menlo,monospace;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg,#fff);margin:6px 0}
+.adminTxt summary{cursor:pointer;font-weight:600}
 </style>
 </head>
 <body class="locked">
@@ -2111,7 +2118,7 @@ function dialogCopyPlan(srcId){
 function rerenderStudents(){ if(state.studDlg) dialogStudents(state.studDlg); else render(); }
 
 /* ---------- Datensicherung ---------- */
-function backupData(){ flushCore(); const d=JSON.parse(JSON.stringify(LS.data)); delete d["mb.lastBackup"]; delete d["mb.dirty"]; return {app:"mitarbeit-sitzplan", version:2, exported:new Date().toISOString(), data:d}; }
+function backupData(){ flushCore(); const d=JSON.parse(JSON.stringify(LS.data)); delete d["mb.lastBackup"]; delete d["mb.dirty"]; delete d["mb.lastCloud"]; Object.keys(d).forEach(k=>{ if(k.startsWith("dev.")) delete d[k]; }); return {app:"mitarbeit-sitzplan", version:2, exported:new Date().toISOString(), data:d}; }
 async function doBackup(){
   try{
     const e=await encryptWith(KEY, backupData());
@@ -2134,8 +2141,8 @@ async function importBackup(text, pw){
   pendingImport=null;
   if(d.version===2 && d.data){
     const box=$("#bkConfirm"); box.hidden=false;
-    box.innerHTML=`<span>Diese Sicherung vom <b>${new Date(d.exported).toLocaleString("de-DE")}</b> ersetzt <b>alle</b> Daten auf diesem Gerät.</span><button class="btn danger" id="bkReplace">Alle Daten ersetzen</button>`;
-    $("#bkReplace").onclick=()=>{ const lb=LS.data["mb.lastBackup"]; LS.data=JSON.parse(JSON.stringify(d.data)); if(lb) LS.data["mb.lastBackup"]=lb; scheduleSeal();
+    box.innerHTML=`<span>Diese Sicherung vom <b>${new Date(d.exported).toLocaleString("de-DE")}</b> ersetzt <b>alle</b> Daten auf diesem Gerät.</span><button class="btn danger" id="bkReplace">Alle Daten ersetzen</button>`; box.scrollIntoView({block:"center", behavior:"smooth"});
+    $("#bkReplace").onclick=()=>{ const keep={}; Object.keys(LS.data).forEach(k=>{ if(k.startsWith("dev.")||k==="mb.lastBackup"||k==="mb.lastCloud") keep[k]=LS.data[k]; }); LS.data=Object.assign(JSON.parse(JSON.stringify(d.data)), keep); scheduleSeal();
       loadState(); closeDialog(); state.cur=null; state.lastKey=undefined;
       if(!state.cfg.setupDone){ state.view="setup"; state.step=0; } else { state.view="today"; tick(true); }
       render(); toast("Sicherung geladen"); };
@@ -2150,15 +2157,17 @@ function wipeAll(){ KEY=null; clearTimeout(sealTimer); try{ localStorage.removeI
 async function lockNow(){ flushCore(); await seal(); KEY=null; LS.data={}; location.reload(); }
 function dialogBackup(){
   const last=LS.get("mb.lastBackup", null);
-  $("#layer").innerHTML=`<div class="overlay"><div class="dialog" role="dialog" aria-labelledby="bkT">
+  $("#layer").innerHTML=`<div class="overlay"><div class="dialog wide" role="dialog" aria-labelledby="bkT">
     <h2 id="bkT">Sicherung &amp; Passwort</h2>
-    <p class="hint">Alle Daten liegen verschlüsselt nur auf diesem Gerät. Sicherungsdateien sind mit deinem Passwort verschlüsselt. Auf dem iPad öffnet sich beim Sichern das Teilen-Menü: „In Dateien sichern“ wählen (z. B. iCloud Drive).</p>
+    <p class="hint">Alle Daten liegen verschlüsselt auf diesem Gerät. Sicherungen – als Datei oder in der Schul-Cloud – sind mit deinem Passwort verschlüsselt. Auf dem iPad öffnet sich beim Sichern das Teilen-Menü: „In Dateien sichern“ wählen (z. B. iCloud Drive).</p>
     <p class="hint">Letzte Sicherung: <b>${last?new Date(last).toLocaleString("de-DE"):"noch keine"}</b></p>
     <div class="row"><button class="btn primary" id="bkSave">Sicherung erstellen</button>
       <label class="btn" style="display:inline-flex;align-items:center">Sicherung laden …<input type="file" id="bkFile" accept=".json,application/json" hidden></label></div>
     <form class="row" id="bkPwRow" hidden><label class="field" style="flex:1">Passwort der Sicherung<input type="password" id="bkPw" autocomplete="off"></label><button class="btn">Entschlüsseln</button></form>
     <div class="notice warn" id="bkConfirm" hidden></div>
     <p class="err" id="bkErr"></p>
+    <hr class="sep">
+    <div id="cloudBox" class="cloudBox"></div>
     <hr class="sep">
     <form id="pwForm" style="display:grid;gap:8px">
       <b>Passwort ändern</b>
@@ -2172,6 +2181,7 @@ function dialogBackup(){
     <hr class="sep">
     <div class="actions"><button class="btn danger" id="bkWipe">Alle Daten auf diesem Gerät löschen</button><span class="spacer"></span><button class="btn" id="bkClose">Schließen</button></div>
   </div></div>`;
+  cloudEdit=false; renderCloudBox();
   $("#bkClose").onclick=closeDialog;
   $("#bkSave").onclick=doBackup;
   $("#bkFile").onchange=e=>{ const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>importBackup(r.result); r.readAsText(f); };
@@ -2186,6 +2196,174 @@ function dialogBackup(){
     const salt=newSalt(); KEY=await deriveKey(n,salt,ITER); META={salt,iter:ITER}; await seal();
     closeDialog(); toast("Passwort geändert"); };
   let armed=false; $("#bkWipe").onclick=e=>{ if(!armed){ armed=true; e.target.textContent="Wirklich alles löschen? Nochmal tippen"; return; } wipeAll(); };
+}
+
+/* ---------- Schul-Cloud (WebDAV) ----------
+   dev.cloud  {url, folder, save, user, pass}  – gehört zu diesem Gerät, steckt nicht in Sicherungen */
+const CLOUD_DEF={url:"https://webdav.whg-sinsheim.de/Files/", folder:"Notenverwaltung"}, CLOUD_KEEP=3;
+const CLOUD_HINT="Hier werden personenbezogene Daten verarbeitet. Diese dürfen erst nach Genehmigung durch die Schulleitung oder den Landesbeauftragten für den Datenschutz auf nicht schuleigenen Servern oder Geräten verarbeitet oder abgespeichert werden.";
+let cloudSess=null, cloudEdit=false, cloudBusy=false;
+function cloudCfg(){ return Object.assign({url:CLOUD_DEF.url, folder:CLOUD_DEF.folder, save:false, user:"", pass:""}, LS.get("dev.cloud",{})); }
+function setCloudCfg(c){ if(!c.save){ c.user=""; c.pass=""; } LS.set("dev.cloud", c); }
+function cloudCreds(){ const c=cloudCfg(); if(c.save && c.user) return {user:c.user, pass:c.pass}; return cloudSess?.user ? cloudSess : null; }
+const normUrl=u=>{ u=String(u||"").trim(); return u && !u.endsWith("/") ? u+"/" : u; };
+const cleanFolder=f=>String(f||"").split("/").map(s=>s.trim()).filter(Boolean).join("/");
+function cloudDir(c){ const f=cleanFolder(c.folder); return normUrl(c.url)+(f?f.split("/").map(encodeURIComponent).join("/")+"/":""); }
+const authHdr=cr=>"Basic "+b64(te.encode(cr.user+":"+cr.pass));
+const PROPFIND_BODY='<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getlastmodified/><d:getcontentlength/></d:prop></d:propfind>';
+async function dav(method, url, cr, opt={}){
+  const headers={Authorization:authHdr(cr), ...(opt.headers||{})};
+  if(method==="PROPFIND"){ headers.Depth=opt.depth??"0"; headers["Content-Type"]="application/xml; charset=utf-8"; }
+  try{ return await fetch(url,{method, headers, body: method==="PROPFIND"?PROPFIND_BODY:opt.body, credentials:"omit", cache:"no-store"}); }
+  catch(e){ const err=new Error("net"); err.net=true; throw err; }
+}
+async function reachable(url){ try{ await fetch(url,{mode:"no-cors", cache:"no-store", credentials:"omit"}); return true; }catch(e){ return false; } }
+function davList(xml, dirUrl){
+  const doc=new DOMParser().parseFromString(xml,"application/xml"), base=new URL(dirUrl).pathname;
+  return [...doc.getElementsByTagNameNS("DAV:","response")].map(r=>{
+    const href=decodeURIComponent((r.getElementsByTagNameNS("DAV:","href")[0]?.textContent||"").trim());
+    const path=href.startsWith("http")?new URL(href).pathname:href;
+    const lm=r.getElementsByTagNameNS("DAV:","getlastmodified")[0]?.textContent;
+    const dir=r.getElementsByTagNameNS("DAV:","collection").length>0;
+    return {name:decodeURIComponent(path).replace(/\/$/,"").split("/").pop(), path, dir, mod:lm?new Date(lm):null};
+  }).filter(x=>x.path.replace(/\/$/,"")!==decodeURIComponent(base).replace(/\/$/,""));
+}
+function adminText(){
+  const o=location.origin;
+  return `Hallo,
+
+ich möchte mit einer Web-App (${o}) verschlüsselte Sicherungen meiner Unterrichtsdaten per WebDAV in meinem Bereich der Schul-Cloud (${new URL(cloudCfg().url).host}) ablegen. Der Browser blockiert den Zugriff, weil der Server keine CORS-Freigabe für diese Adresse sendet.
+
+Könnten Sie für den WebDAV-Bereich bitte folgende Antwort-Header ergänzen?
+
+Access-Control-Allow-Origin: ${o}
+Access-Control-Allow-Methods: GET, PUT, DELETE, PROPFIND, MKCOL, MOVE, OPTIONS
+Access-Control-Allow-Headers: Authorization, Content-Type, Depth, Destination, Overwrite
+Access-Control-Expose-Headers: ETag, Last-Modified
+Access-Control-Max-Age: 86400
+
+Wichtig: Die Vorab-Anfrage (OPTIONS) muss ohne Anmeldung mit Status 200 oder 204 beantwortet werden.
+
+Die Daten werden in der App mit AES-256 verschlüsselt, bevor sie hochgeladen werden; auf dem Server liegen nur verschlüsselte Dateien.
+
+Vielen Dank!`;
+}
+async function cloudEnsureDir(c, cr){
+  const base=normUrl(c.url), parts=cleanFolder(c.folder).split("/").filter(Boolean); let u=base;
+  for(const p of parts){ u+=encodeURIComponent(p)+"/";
+    const r=await dav("PROPFIND",u,cr); if(r.status===207||r.status===200) continue;
+    if(r.status===401||r.status===403) return r.status;
+    const m=await dav("MKCOL",u,cr); if(!(m.status===201||m.status===405)) return m.status; }
+  return 0;
+}
+/* Verbindungstest: liefert Schritte [{ok, text}] und ggf. {cors:true} */
+async function cloudTest(){
+  const c=cloudCfg(), cr=cloudCreds(), steps=[], res={steps};
+  const add=(ok,text)=>steps.push({ok,text});
+  if(!/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/])/i.test(normUrl(c.url))){ add(false,"Die Adresse muss mit https:// beginnen."); return res; }
+  if(!cr){ add(false,"Bitte Benutzername und Passwort eingeben."); return res; }
+  if(!navigator.onLine){ add(false,"Dieses Gerät ist offline."); return res; }
+  let r;
+  try{ r=await dav("PROPFIND",normUrl(c.url),cr); }
+  catch(e){
+    if(await reachable(normUrl(c.url))){ add(false,"Der Server ist erreichbar, erlaubt aber keine Zugriffe aus dieser App (CORS-Freigabe fehlt). Das kann nur der Administrator der Schul-Cloud einstellen."); res.cors=true; }
+    else add(false,"Der Server ist nicht erreichbar. Adresse prüfen – oder ist das Gerät im richtigen Netz?");
+    return res; }
+  if(r.status===401){ add(false,"Benutzername oder Passwort falsch (401)."); return res; }
+  if(r.status===403){ add(false,"Zugriff verweigert (403)."); return res; }
+  if(r.status===404){ add(false,"Unter dieser Adresse gibt es keinen WebDAV-Ordner (404)."); return res; }
+  if(!(r.status===207||r.status===200)){ add(false,`Unerwartete Antwort des Servers (${r.status}).`); return res; }
+  add(true,"Anmeldung an der Schul-Cloud erfolgreich");
+  const s=await cloudEnsureDir(c,cr); if(s){ add(false,`Ordner „${cleanFolder(c.folder)}“ konnte nicht angelegt werden (${s}).`); return res; }
+  add(true,`Ordner „${cleanFolder(c.folder)}“ vorhanden`);
+  const url=cloudDir(c)+"verbindungstest.txt", probe="Test "+new Date().toISOString();
+  r=await dav("PUT",url,cr,{body:probe, headers:{"Content-Type":"text/plain; charset=utf-8"}});
+  if(!(r.status>=200&&r.status<300)){ add(false,`Schreiben einer Testdatei fehlgeschlagen (${r.status}).`); return res; }
+  add(true,"Testdatei geschrieben");
+  r=await dav("GET",url,cr); const back=r.ok?await r.text():"";
+  if(back!==probe){ add(false,`Lesen der Testdatei fehlgeschlagen (${r.status}).`); return res; }
+  add(true,"Testdatei gelesen");
+  r=await dav("DELETE",url,cr); add(r.status>=200&&r.status<300, r.status>=200&&r.status<300?"Testdatei wieder gelöscht":`Löschen der Testdatei fehlgeschlagen (${r.status}).`);
+  res.ok=steps.every(x=>x.ok); return res;
+}
+async function cloudFiles(c, cr){
+  const r=await dav("PROPFIND",cloudDir(c),cr,{depth:"1"});
+  if(r.status===404) return [];
+  if(!(r.status===207||r.status===200)) throw new Error("status "+r.status);
+  return davList(await r.text(), cloudDir(c)).filter(x=>!x.dir && /^Sicherung_\d{4}-\d\d-\d\d\.json$/.test(x.name)).sort((a,b)=>b.name.localeCompare(a.name));
+}
+async function cloudUpload(){
+  const c=cloudCfg(), cr=cloudCreds(); if(!cr) throw new Error("creds");
+  const s=await cloudEnsureDir(c,cr); if(s) throw new Error("status "+s);
+  const e=await encryptWith(KEY, backupData());
+  const body=JSON.stringify({app:"mitarbeit-sitzplan",encrypted:true,v:2,salt:META.salt,iter:META.iter,...e});
+  const r=await dav("PUT",cloudDir(c)+`Sicherung_${today()}.json`,cr,{body, headers:{"Content-Type":"application/json"}});
+  if(!(r.status>=200&&r.status<300)) throw new Error("status "+r.status);
+  const old=(await cloudFiles(c,cr)).slice(CLOUD_KEEP);
+  for(const f of old) await dav("DELETE",cloudDir(c)+encodeURIComponent(f.name),cr);
+  const now=new Date().toISOString(); LS.set("mb.lastCloud", now); LS.set("mb.lastBackup", now); LS.set("mb.dirty", false);
+}
+const cloudErrText=e=> e?.net ? "Keine Verbindung zur Schul-Cloud (offline oder CORS-Freigabe fehlt – „Verbindung testen“ zeigt Details)."
+  : e?.message==="creds" ? "Bitte Benutzername und Passwort eingeben." : /status 401/.test(e?.message) ? "Benutzername oder Passwort falsch." : `Fehler bei der Schul-Cloud (${e?.message||e}).`;
+
+function renderCloudBox(){
+  const box=$("#cloudBox"); if(!box) return;
+  const c=cloudCfg(), cr=cloudCreds()||{user:"",pass:""}, last=LS.get("mb.lastCloud",null), isDef=normUrl(c.url)===CLOUD_DEF.url && cleanFolder(c.folder)===CLOUD_DEF.folder;
+  box.innerHTML=`<b>Schul-Cloud (WebDAV)</b>
+    <p class="hint">Sicherungen werden <b>vor dem Hochladen mit deinem Passwort verschlüsselt</b> – in der Cloud liegen nur unlesbare Dateien. Es bleiben die letzten ${CLOUD_KEEP} Sicherungen erhalten (eine pro Tag).</p>
+    <div class="row cloudRow">
+      <label class="field" style="flex:2">Adresse<input id="clUrl" value="${esc(c.url)}" ${cloudEdit?"":"disabled"} inputmode="url" autocomplete="off" spellcheck="false"></label>
+      <label class="field" style="flex:1">Ordner<input id="clFolder" value="${esc(c.folder)}" ${cloudEdit?"":"disabled"} autocomplete="off" spellcheck="false"></label>
+      ${cloudEdit?"":`<button class="btn small" id="clEdit">Ändern …</button>`}
+    </div>
+    ${cloudEdit?`<div class="notice warn" style="display:grid;gap:8px"><span><b>Hinweis:</b> ${CLOUD_HINT}</span>
+      <label class="check"><input type="checkbox" id="clAck"> Ich habe den Hinweis gelesen und beachte ihn.</label>
+      <div class="row"><button class="btn small primary" id="clApply">Übernehmen</button><button class="btn small" id="clDefault">Standard (Schul-Cloud)</button><button class="btn small" id="clCancel">Abbrechen</button></div></div>`
+      :(isDef?"":`<p class="hint">Abweichend von der Voreinstellung (${esc(CLOUD_DEF.url)} · ${esc(CLOUD_DEF.folder)}).</p>`)}
+    <div class="row cloudRow">
+      <label class="field" style="flex:1">Benutzername<input id="clUser" value="${esc(cr.user)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label class="field" style="flex:1">Passwort der Schul-Cloud<input type="password" id="clPass" value="${esc(cr.pass)}" autocomplete="off"></label>
+    </div>
+    <label class="check"><input type="checkbox" id="clSave" ${c.save?"checked":""}> Zugangsdaten auf diesem Gerät speichern</label>
+    <p class="hint" style="margin-top:-4px">${c.save?"Die Zugangsdaten liegen zusammen mit deinen Daten <b>verschlüsselt</b> auf diesem Gerät und werden nur nach dem Entsperren benutzt. Sie stecken nicht in den Sicherungsdateien.":"Ohne Speichern gelten die Zugangsdaten nur bis zum Sperren und müssen danach neu eingegeben werden. Beim Speichern liegen sie verschlüsselt auf diesem Gerät."}</p>
+    <div class="row"><button class="btn" id="clTest">Verbindung testen</button><button class="btn primary" id="clUp">In Cloud sichern</button><button class="btn" id="clList">Aus Cloud laden …</button></div>
+    <p class="hint">Letzte Cloud-Sicherung: <b>${last?new Date(last).toLocaleString("de-DE"):"noch keine"}</b></p>
+    <div id="clOut"></div>`;
+  const out=$("#clOut");
+  const creds=()=>{ const u=$("#clUser").value.trim(), p=$("#clPass").value; cloudSess={user:u, pass:p}; const k=cloudCfg(); if(k.save){ k.user=u; k.pass=p; setCloudCfg(k); } };
+  $("#clUser").onchange=creds; $("#clPass").onchange=creds;
+  $("#clSave").onchange=e=>{ creds(); const k=cloudCfg(); k.save=e.target.checked; if(k.save){ k.user=cloudSess.user; k.pass=cloudSess.pass; } setCloudCfg(k); renderCloudBox(); };
+  if(!cloudEdit){ $("#clEdit").onclick=()=>{ creds(); cloudEdit=true; renderCloudBox(); }; }
+  else {
+    $("#clCancel").onclick=()=>{ cloudEdit=false; renderCloudBox(); };
+    $("#clDefault").onclick=()=>{ $("#clUrl").value=CLOUD_DEF.url; $("#clFolder").value=CLOUD_DEF.folder; };
+    $("#clApply").onclick=()=>{
+      if(!$("#clAck").checked){ out.innerHTML=`<p class="err">Bitte zuerst den Hinweis bestätigen.</p>`; return; }
+      const u=normUrl($("#clUrl").value), f=cleanFolder($("#clFolder").value);
+      if(!/^(https:\/\/[^/]+|http:\/\/(localhost|127\.0\.0\.1)[:/])/i.test(u)){ out.innerHTML=`<p class="err">Die Adresse muss mit https:// beginnen.</p>`; return; }
+      if(!f){ out.innerHTML=`<p class="err">Bitte einen Ordnernamen angeben.</p>`; return; }
+      creds(); const k=cloudCfg(); k.url=u; k.folder=f; setCloudCfg(k); cloudEdit=false; renderCloudBox(); toast("Cloud-Einstellungen übernommen"); };
+  }
+  const busy=async(btn, label, fn)=>{ if(cloudBusy) return; creds(); cloudBusy=true; const t=btn.textContent; btn.disabled=true; btn.textContent=label; try{ await fn(); if(out.isConnected && out.innerHTML) out.scrollIntoView({block:"nearest", behavior:"smooth"}); } finally{ cloudBusy=false; if(btn.isConnected){ btn.disabled=false; btn.textContent=t; } } };
+  $("#clTest").onclick=e=>busy(e.target,"Wird getestet …",async()=>{
+    const r=await cloudTest();
+    out.innerHTML=`<ul class="cloudSteps">${r.steps.map(s=>`<li class="${s.ok?"ok":"bad"}">${s.ok?"✓":"✗"} ${esc(s.text)}</li>`).join("")}</ul>
+      ${r.ok?`<p class="okmsg">Alles in Ordnung – die Schul-Cloud kann benutzt werden.</p>`:""}
+      ${r.cors?`<details class="adminTxt" open><summary>Text für den Administrator der Schul-Cloud</summary><textarea readonly rows="10">${esc(adminText())}</textarea><div class="row"><button class="btn small" id="clCopy">Text kopieren</button></div></details>`:""}`;
+    const cp=$("#clCopy"); if(cp) cp.onclick=async()=>{ try{ await navigator.clipboard.writeText(adminText()); toast("Text kopiert"); }catch(_){ $(".adminTxt textarea").select(); toast("Bitte markierten Text kopieren"); } };
+  });
+  $("#clUp").onclick=e=>busy(e.target,"Wird hochgeladen …",async()=>{
+    try{ await cloudUpload(); toast("Verschlüsselte Sicherung in der Schul-Cloud abgelegt"); renderCloudBox(); if(state.view!=="setup") render(); }
+    catch(err){ out.innerHTML=`<p class="err">${esc(cloudErrText(err))}</p>`; } });
+  $("#clList").onclick=e=>busy(e.target,"Wird geladen …",async()=>{
+    const c=cloudCfg(), cr=cloudCreds();
+    try{ if(!cr) throw new Error("creds"); const fs=await cloudFiles(c,cr);
+      out.innerHTML=fs.length?`<div class="list">${fs.map(f=>`<div class="item"><span><b>Sicherung vom ${fmtDate(f.name.slice(10,20))}</b>${f.mod?`<br><span class="hint">zuletzt geändert ${f.mod.toLocaleString("de-DE")}</span>`:""}</span><span class="spacer"></span><button class="btn small" data-clget="${esc(f.name)}">Laden</button></div>`).join("")}</div>`
+        :`<p class="hint">Im Ordner „${esc(cleanFolder(c.folder))}“ liegen noch keine Sicherungen.</p>`;
+      $$("[data-clget]",out).forEach(b=>b.onclick=()=>busy(b,"Wird geladen …",async()=>{
+        try{ const r=await dav("GET",cloudDir(c)+encodeURIComponent(b.dataset.clget),cr); if(!r.ok) throw new Error("status "+r.status); await importBackup(await r.text()); }
+        catch(err){ out.insertAdjacentHTML("beforeend",`<p class="err">${esc(cloudErrText(err))}</p>`); } }));
+    }catch(err){ out.innerHTML=`<p class="err">${esc(cloudErrText(err))}</p>`; } });
 }
 
 /* ---------- Automatik nach Stundenplan ---------- */
