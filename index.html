@@ -325,6 +325,14 @@ button.tag{font:inherit;font-size:12px;font-weight:700}
 .seat.ckseat.on{background:var(--plus-bg);border-color:var(--plus)} .seat.ckseat.on .ckmark{color:var(--plus)}
 .seat.ckseat.off{opacity:.45;cursor:default} .seat.ckseat.off .ckmark{font-size:11px;font-weight:500}
 .btn.danger-bg{background:var(--minus);border-color:var(--minus);color:#fff}
+/* schwache Noten, Klassendurchschnitt */
+.gcell.low{color:var(--minus);background:var(--minus-bg)}
+.gcell.low.over{color:var(--minus);border-color:var(--over)}
+table.gbook td.avg.low{color:var(--minus)}
+.lowmark{color:var(--minus);background:var(--minus-bg);padding:0 5px;border-radius:5px}
+table.gbook tfoot td{border-top:2px solid var(--line);font-weight:700;padding-top:8px;padding-bottom:8px;background:var(--bg)}
+table.gbook tfoot td.namecol{background:var(--bg);color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+table.gbook tfoot small{display:block;font-weight:500;font-size:11px;color:var(--muted)}
 </style>
 </head>
 <body class="locked">
@@ -969,13 +977,18 @@ function zeugnis(gb, gid, sid, which){
   const calc=zRound(a.tot, gb.ob);
   return {avg:a.tot, calc, tend:roundGrade(a.tot, gb.ob), over:ov||"", shown:ov||calc};
 }
+/* Unter 4 (ab 4-5) bzw. unter 5 Punkten hervorheben */
+const isLow = (v, ob) => v!=null && (ob ? v<5 : v>4.25+1e-9);
+const isLowG = (g, ob) => isLow(gradeNum(g||null, ob), ob);
+const isLowAvg = (x, ob) => x!=null && isLowG(roundGrade(x, ob), ob);
+const meanOf = arr => { const v=arr.filter(x=>x!=null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; };
 function renderGrades(app){
   const gid=state.cur.gid, gb=gradeBook(gid), {k, ob, cols, sids, names}=gb, s=subj(G(gid).subjectId), ww=Math.round(wWof(gid)*100);
   const W=cols.filter(c=>c.cat==="w"), O=cols.filter(c=>c.cat==="o"), cm=monthOf(today()), c=state.cfg;
   const head=col=>`<th class="num gcol ${col.cat}"><button class="thbtn" data-col="${col.id}" title="Spalte bearbeiten">${esc(col.title)}<small>${fmtDate(col.date).slice(0,6)}${(+col.weight||1)!==1?` · ×${String(+col.weight).replace(".",",")}`:""}${col.auto?" · auto":""}${isPointCol(col)?` · ${col.max} P.`:""}</small></button></th>`;
   const cell=(col,sid)=>{ const pc=isPointCol(col), man=pc&&col.manual?.[sid], pt=pc?col.pts?.[sid]:null;
-    return `<td class="num"><button class="gcell ${man?"over":""}" data-cell="${col.id}|${sid}" aria-label="${esc(names[sid])}, ${esc(col.title)}" ${man?`title="Note von Hand"`:""}>${esc(col.values?.[sid]||"")||"·"}${pc?`<small>${pt!=null?fmtPts(pt)+" P.":""}</small>`:""}</button></td>`; };
-  const zc=(sid,w)=>{ const z=zeugnis(gb,gid,sid,w); return `<td class="num"><button class="gcell z ${z.over?"over":""}" data-zcell="${w}|${sid}" title="${z.over?"Von Hand angepasst":"Berechnet"}">${esc(z.shown)||"·"}<small>${z.avg==null?"":"Ø "+fmtAvg(z.avg,ob)}</small></button></td>`; };
+    return `<td class="num"><button class="gcell ${man?"over":""} ${isLowG(col.values?.[sid],ob)?"low":""}" data-cell="${col.id}|${sid}" aria-label="${esc(names[sid])}, ${esc(col.title)}" ${man?`title="Note von Hand"`:""}>${esc(col.values?.[sid]||"")||"·"}${pc?`<small>${pt!=null?fmtPts(pt)+" P.":""}</small>`:""}</button></td>`; };
+  const zc=(sid,w)=>{ const z=zeugnis(gb,gid,sid,w); return `<td class="num"><button class="gcell z ${z.over?"over":""} ${isLowG(z.shown,ob)?"low":""}" data-zcell="${w}|${sid}" title="${z.over?"Von Hand angepasst":"Berechnet"}">${esc(z.shown)||"·"}<small>${z.avg==null?"":"Ø "+fmtAvg(z.avg,ob)}</small></button></td>`; };
   const halfOver = c.half && today()>=c.half;
   app.innerHTML=`
     <div class="lessonbar">
@@ -996,11 +1009,19 @@ function renderGrades(app){
           <th class="num avg o">Ø</th>${O.map(head).join("")}<th><button class="btn small" data-act="colAdd" data-cat="o" aria-label="Mündliche Note hinzufügen">＋</button></th></tr></thead>
         <tbody>${sids.map(sid=>{ const a=avgsFor(gid,sid,cols,ob);
           return `<tr><td class="namecol"><button class="namebtn" data-stud="${sid}" title="Schüler bearbeiten">${nameStar(gid,sid,names[sid])}</button>${k.students[sid]?"":` <span class="hint">(entfernt)</span>`}</td>${zc(sid,"hj")}${zc(sid,"sj")}
-          <td class="num avg w">${fmtAvg(a.W,ob)}</td>${W.map(col=>cell(col,sid)).join("")}<td></td>
-          <td class="num avg o">${fmtAvg(a.O,ob)}</td>${O.map(col=>cell(col,sid)).join("")}<td></td></tr>`; }).join("")}</tbody>
+          <td class="num avg w ${isLowAvg(a.W,ob)?"low":""}">${fmtAvg(a.W,ob)}</td>${W.map(col=>cell(col,sid)).join("")}<td></td>
+          <td class="num avg o ${isLowAvg(a.O,ob)?"low":""}">${fmtAvg(a.O,ob)}</td>${O.map(col=>cell(col,sid)).join("")}<td></td></tr>`; }).join("")}</tbody>
+        ${(()=>{ const av=sids.map(sid=>avgsFor(gid,sid,cols,ob));
+          const zf=w=>{ const m=meanOf(sids.map(sid=>gradeNum(zeugnis(gb,gid,sid,w).shown||null,ob))); return `<td class="num">${fmtAvg(m,ob)}</td>`; };
+          const cf=col=>{ const m=meanOf(sids.map(sid=>gradeNum(col.values?.[sid]||null,ob))), n=sids.filter(sid=>col.values?.[sid]).length;
+            const mp=isPointCol(col)?meanOf(sids.map(sid=>col.pts?.[sid]??null)):null;
+            return `<td class="num">${fmtAvg(m,ob)}<small>${n?`${n} Noten`:""}${mp!=null?` · Ø ${numDE(mp,1)} P.`:""}</small></td>`; };
+          return `<tfoot><tr><td class="namecol">Ø Klasse</td>${zf("hj")}${zf("sj")}
+            <td class="num avg w">${fmtAvg(meanOf(av.map(a=>a.W)),ob)}</td>${W.map(cf).join("")}<td></td>
+            <td class="num avg o">${fmtAvg(meanOf(av.map(a=>a.O)),ob)}</td>${O.map(cf).join("")}<td></td></tr></tfoot>`; })()}
       </table></div>
       <p class="hint">Zelle antippen, um eine Note einzutragen. Spaltenkopf antippen, um Titel, Datum und Gewichtung zu ändern.
-        Zeugnisnoten werden aus dem Schnitt berechnet${c.half?` (1. Halbjahr: alle Noten bis ${fmtDate(iso(addDays(parseD(c.half),-1)))})`:""}. Eine von Hand angepasste Zeugnisnote ist <span class="overmark">farbig markiert</span>; der Schnitt steht klein darunter.</p>`
+        Zeugnisnoten werden aus dem Schnitt berechnet${c.half?` (1. Halbjahr: alle Noten bis ${fmtDate(iso(addDays(parseD(c.half),-1)))})`:""}. Eine von Hand angepasste Zeugnisnote ist <span class="overmark">farbig markiert</span>, Noten ${ob?"unter 5 Punkten":"schlechter als 4 (ab 4-5)"} sind <span class="lowmark">rot hervorgehoben</span>; der Schnitt steht klein darunter.</p>`
       :`<p class="hint">Die Klasse hat noch keine Schüler. Namen trägst du im Reiter „Sitzplan“ ein.</p>`}
     </section>
     <section class="card"><h2>Mündliche Monatsnoten</h2><div class="months">${schoolMonths().map(mo=>{ const done=gradedIn(gid,mo);
@@ -1013,6 +1034,8 @@ function exportGradesCSV(){
   const lines=[["Name","Zeugnis 1. HJ","Schnitt 1. HJ","angepasst","Zeugnis Schuljahr","Schnitt Schuljahr","angepasst","Schnitt schriftlich",...W.map(t),"Schnitt mündlich",...O.map(t)].map(q).join(";")];
   sids.forEach(s=>{ const a=avgsFor(gid,s,cols,ob), h=zeugnis(gb,gid,s,"hj"), y=zeugnis(gb,gid,s,"sj");
     lines.push([names[s],h.shown,fmtAvg(h.avg,ob),h.over?"ja":"",y.shown,fmtAvg(y.avg,ob),y.over?"ja":"",fmtAvg(a.W,ob),...W.map(c=>(c.values?.[s]||"")+(isPointCol(c)&&c.pts?.[s]!=null?` (${fmtPts(c.pts[s])} P.)`:"")),fmtAvg(a.O,ob),...O.map(c=>c.values?.[s]||"")].map(q).join(";")); });
+  { const av=sids.map(s=>avgsFor(gid,s,cols,ob)), mc=c=>fmtAvg(meanOf(sids.map(s=>gradeNum(c.values?.[s]||null,ob))),ob), mz=w=>fmtAvg(meanOf(sids.map(s=>gradeNum(zeugnis(gb,gid,s,w).shown||null,ob))),ob);
+    lines.push(["Durchschnitt Klasse",mz("hj"),"","",mz("sj"),"","",fmtAvg(meanOf(av.map(a=>a.W)),ob),...W.map(mc),fmtAvg(meanOf(av.map(a=>a.O)),ob),...O.map(mc)].map(q).join(";")); }
   downloadFile(`Noten_${fileName(glabel(gid))}_${today()}.csv`, "﻿"+lines.join("\r\n"), "text/csv;charset=utf-8");
 }
 function setMark(gid, colId, sid, v){
