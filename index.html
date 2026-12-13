@@ -346,6 +346,10 @@ table.gbook tfoot small{display:block;font-weight:500;font-size:11px;color:var(-
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .tag.vhtag{background:#3a2f17;color:#e6b04d;border-color:#6b5420}}
 .seat.vh{box-shadow:inset 0 0 0 3px #e0a526}
 .seat.vhnow{box-shadow:inset 0 0 0 3px var(--minus);background:var(--minus-bg)}
+/* Banner Unterricht, Zeitraster */
+.infoStrip .bannerHead{font-size:13px;font-weight:700;color:var(--muted)}
+.infoStrip .duerow{background:var(--minus-bg);border-radius:8px;padding:6px 8px}
+.infoStrip .duerow b,.infoStrip .duerow strong{color:var(--minus)}
 </style>
 </head>
 <body class="locked">
@@ -795,14 +799,22 @@ function renderLesson(app){
   const t=sumCurrent(p), nAbs=Object.keys(p.absent||{}).filter(s=>p.absent[s]).length;
   const act=activeBlock(), isAct=act && act.gid===p.gid && act.room===p.room, over=isAct && nowMin()>toMin(act.to);
   const open=Object.values(state.plans).filter(x=>x.id!==p.id && G(x.gid)?.active && planCount(x)>0);
-  const e=isAct?planOf(act.gid)[act.key]:null, pend=isAct?examsPending(p.gid, today()):[];
-  const vhT=vhOf(p.gid).filter(v=>vhNow(v) && k.students[v.sid]);
-  const strip=(hasPlan(e)||pend.length||vhT.length)?`<section class="infoStrip">
+  let bb=null, bLbl="";
+  if(isAct) bb=act;
+  else { const tb=blocksFor(today()).filter(b=>b.gid===p.gid && !isCancelled(b)); bb=tb.find(b=>toMin(b.to)>=nowMin()) || tb[tb.length-1] || null;
+    if(bb) bLbl=`Heute · ${slotLabel(bb)} · ${bb.from}–${bb.to}`;
+    else { bb=nextBlock(p.gid, {date:today(), min:nowMin()}); if(bb) bLbl=`Nächste Stunde: ${WD[parseD(bb.date).getDay()]} ${fmtDate(bb.date).slice(0,6)} · ${slotLabel(bb)}`; } }
+  const e=bb?planOf(p.gid)[bb.key]:null, pend=examsPending(p.gid, bb?.date||today());
+  const vhT=vhOf(p.gid).filter(v=>vhNow(v) && k.students[v.sid]), vhO=vhOf(p.gid).filter(v=>!v.held && !v.date && k.students[v.sid]).length, ckA=activeChecks(p.gid);
+  const strip=(hasPlan(e)||pend.length||vhT.length||vhO||ckA.length)?`<section class="infoStrip">
+      ${bLbl?`<div class="bannerHead">${esc(bLbl)}</div>`:""}
       ${vhT.map(v=>`<div class="warnrow"><b>⚠️ ${esc(v.kind)} ${esc(k.students[v.sid])}</b><span>${esc(v.topic||"")}${v.date<today()?` · überfällig seit ${fmtDate(v.date)}`:" · heute"}</span><button class="btn small" data-vhgrade="${v.id}">Gehalten → Note</button><button class="btn small" data-vhedit="${v.id}">Verschieben</button></div>`).join("")}
       ${e?.topic?`<div><b>Thema</b><span>${esc(e.topic)}</span></div>`:""}
       ${e?.note?`<div><b>Bemerkung</b><span>${esc(e.note)}</span></div>`:""}
-      ${e?.hw?`<div><b>Hausaufgaben</b><span>${esc(e.hw)}</span>${e.hwChecked?`<span class="tag ok">${esc(e.hwResult||"erledigt")}</span>`:`<button class="btn small" data-act="hwCheck">Kontrollieren</button>`}</div>`:""}
+      ${e?.hw?`<div><b>Hausaufgaben</b><span>${esc(e.hw)}</span>${e.hwChecked?`<span class="tag ok">${esc(e.hwResult||"erledigt")}</span>`:`<button class="btn small" data-act="hwCheck" data-key="${bb.key}" data-date="${bb.date}">Kontrollieren</button>`}</div>`:""}
       ${pend.map(x=>`<div class="warnrow"><b>${esc(x.kind)} ${WD[parseD(x.date).getDay()]} ${fmtDate(x.date)}</b><span>Themen bekannt geben${x.topics?": "+esc(x.topics):""}</span><button class="btn small" data-act="examAnnounced" data-id="${x.id}">Bekannt gegeben ✓</button></div>`).join("")}
+      ${ckA.map(cl=>`<div class="${ckDue(cl)?"duerow":""}"><b>☑ Checkliste</b><span>${esc(cl.title)} · ${ckDone(p.gid,cl)}/${ckSids(p.gid,cl).length} erledigt · ${ckDue(cl)?`<strong>fällig seit ${fmtDate(cl.due)}</strong>`:`fällig ${fmtDate(cl.due)}`}</span><button class="btn small" data-ckopen="${p.gid}|${cl.id}">Öffnen</button></div>`).join("")}
+      ${vhO?`<div><b>📖 Vorhaben</b><span>${vhO} noch ohne Termin</span><button class="btn small" data-act="vorhaben">Liste</button></div>`:""}
     </section>`:"";
   const status = isAct ? `${slotLabel(act)} · ${act.from}–${act.to} · ${over?"<b>Stunde ist um</b>":"läuft"} · nach Stundenplan`
     : `Manuell gewählt${act?` · <button class="linkbtn" data-act="toAuto">Zur aktuellen Stunde: ${esc(glabel(act.gid))}</button>`:""}`;
@@ -1738,7 +1750,7 @@ function startNewYear(){
   archiveCurrent();
   const cfg=defaultCfg(); Object.assign(cfg, {name:ny.name.trim()||cfg.name, start:ny.start, half:ny.half, end:ny.end, land:c.land});
   if(ny.subj) cfg.subjects=JSON.parse(JSON.stringify(c.subjects));
-  if(ny.slots) cfg.slots=JSON.parse(JSON.stringify(c.slots));
+  if(ny.slots){ cfg.slots=JSON.parse(JSON.stringify(c.slots)); if(c.grid) cfg.grid=JSON.parse(JSON.stringify(c.grid)); }
   cfg.keys=JSON.parse(JSON.stringify(c.keys||[])); cfg.lastKey={...(c.lastKey||{})};
   cfg.ab={...c.ab, on:!!ny.ab, ref:mondayOf(ny.start)};
   const classes={}; Object.values(state.classes).forEach(k=>{ const o=ny.cls[k.id]; if(o?.keep) classes[k.id]={id:k.id, name:o.name.trim()||k.name, ob:!!o.ob, students:{...k.students}}; });
@@ -1857,14 +1869,44 @@ function stepMatrix(){
         <label class="wsel"><input type="number" min="0" max="100" step="5" data-grpw="${g.id}" value="${w}"> % schriftlich · ${100-w} % mündlich</label></div>`; }).join("")}</div>
       <p class="hint">Jede Lerngruppe hat ihre eigene Gewichtung, z. B. 5a Bio unabhängig von 6a Bio. Ändern geht auch später im Reiter „Noten“.</p>`; })()}`;
 }
+/* ---------- Zeitraster: Beginn, Stundenlänge, Pausen → Zeitfenster ---------- */
+function gridFromSlots(slots){
+  const s=slots.slice().sort((a,b)=>a.from.localeCompare(b.from)); if(!s.length) return {start:"08:00", len:45, n:8, breaks:[], lens:{}};
+  const durs=s.map(x=>toMin(x.to)-toMin(x.from)), cnt={}; durs.forEach(d=>cnt[d]=(cnt[d]||0)+1);
+  const len=+Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0], lens={}, breaks=[];
+  durs.forEach((d,i)=>{ if(d!==len) lens[i+1]=d; });
+  for(let i=0;i<s.length-1;i++){ const gap=toMin(s[i+1].from)-toMin(s[i].to); if(gap>0) breaks.push({after:i+1, len:gap}); }
+  return {start:s[0].from, len, n:s.length, breaks, lens};
+}
+function gridOf(){ const c=state.cfg; if(!c.grid) c.grid=gridFromSlots(c.slots); return c.grid; }
+function buildSlots(){
+  const c=state.cfg, g=gridOf(), old=c.slots.slice().sort((a,b)=>a.from.localeCompare(b.from)), out=[]; let t=toMin(g.start);
+  for(let i=0;i<g.n;i++){ const L=+(g.lens?.[i+1])||+g.len||45;
+    out.push({id:old[i]?.id||uid8("t"), from:fromMin(t), to:fromMin(t+L)}); t+=L;
+    t+=g.breaks.filter(b=>+b.after===i+1).reduce((a,b)=>a+(+b.len||0),0); }
+  c.slots=out;
+}
+function slotUse(ids){ const set=new Set(ids); let n=0; state.cfg.tts.forEach(v=>["A","B"].forEach(w=>Object.keys(v.tt[w]||{}).forEach(k=>{ if(set.has(k.split("_").slice(1).join("_"))) n++; }))); return n; }
 function stepSlots(){
-  const c=state.cfg, ab=c.ab;
-  return `<p class="hint">Lege die Unterrichtsstunden mit Uhrzeit fest. Pausen ergeben sich aus den Lücken.</p>
-    <div class="list">${c.slots.map((s,i)=>`<div class="li"><b style="width:56px">${i+1}. Std.</b>
-      <label class="field">Beginn<input type="time" data-slot="${s.id}" data-sk="from" value="${s.from}"></label>
-      <label class="field">Ende<input type="time" data-slot="${s.id}" data-sk="to" value="${s.to}"></label>
-      <span class="spacer"></span><button class="btn small danger" data-act="slotDel" data-id="${s.id}">Entfernen</button></div>`).join("")}</div>
-    <div class="row"><button class="btn" data-act="slotAdd">+ Stunde anhängen</button></div>
+  const c=state.cfg, ab=c.ab, g=gridOf(), warn=state.gridWarn;
+  const brk=i=>g.breaks.filter(b=>+b.after===i+1).reduce((a,b)=>a+(+b.len||0),0);
+  return `<p class="hint">Lege das Zeitraster fest. Anfangs- und Endzeiten aller Stunden werden daraus berechnet – änderst du z. B. den Beginn, verschiebt sich alles automatisch.</p>
+    <div class="row">
+      <label class="field">Beginn 1. Stunde<input type="time" data-grid="start" value="${g.start}"></label>
+      <label class="field">Länge einer Stunde (Min.)<input type="number" min="5" max="240" step="5" data-grid="len" value="${g.len}" style="width:110px"></label>
+      <label class="field">Stunden pro Tag<input type="number" min="1" max="16" data-grid="n" value="${g.n}" style="width:90px"></label></div>
+    ${warn?`<div class="notice warn"><span>Beim Verkleinern auf ${warn.n} Stunden ${warn.count===1?"fällt 1 Eintrag":`fallen ${warn.count} Einträge`} im Stundenplan weg.</span><button class="btn small danger" data-act="gridWarnYes">Trotzdem verkleinern</button><button class="btn small" data-act="gridWarnNo">Abbrechen</button></div>`:""}
+    <div class="tgrp">Pausen</div>
+    <div class="list">${g.breaks.map((b,i)=>`<div class="li"><label class="field">nach der<select data-brk="${i}" data-bk="after">${Array.from({length:Math.max(1,g.n-1)},(_,j)=>`<option value="${j+1}" ${+b.after===j+1?"selected":""}>${j+1}. Stunde</option>`).join("")}</select></label>
+      <label class="field">Länge (Min.)<input type="number" min="1" max="240" data-brk="${i}" data-bk="len" value="${b.len}" style="width:100px"></label><span class="spacer"></span>
+      <button class="btn small danger" data-act="brkDel" data-i="${i}">Entfernen</button></div>`).join("")||`<p class="hint">Keine Pausen.</p>`}</div>
+    <div class="row"><button class="btn" data-act="brkAdd">+ Pause</button></div>
+    <div class="tgrp">Ergebnis</div>
+    <div class="list">${c.slots.map((s,i)=>`<div class="li"><b style="width:64px">${i+1}. Std.</b><span style="width:130px">${s.from}–${s.to}</span>
+      <label class="field">Länge<input type="number" min="5" max="240" step="5" data-slen="${i+1}" value="${toMin(s.to)-toMin(s.from)}" style="width:90px"></label>
+      ${g.lens?.[i+1]?`<span class="tag">abweichend</span><button class="btn small" data-act="slenReset" data-i="${i+1}">Standard</button>`:""}
+      ${brk(i)&&i<c.slots.length-1?`<span class="spacer"></span><span class="tag ok">danach ${brk(i)} Min. Pause</span>`:""}</div>`).join("")}</div>
+    <p class="hint">Bei einzelnen Stunden kannst du eine abweichende Länge eintragen (z. B. 60 Minuten am Nachmittag); die folgenden Zeiten rücken nach.</p>
     <hr class="sep">
     <label class="check" style="font-size:15px;color:var(--ink)"><input type="checkbox" data-ab="on" ${ab.on?"checked":""}> <b>Es gibt A/B-Wochen</b> (der Stundenplan wechselt wöchentlich)</label>
     ${ab.on?`<div class="row"><label class="field">Die Woche vom<input type="date" data-ab="ref" value="${ab.ref||""}"></label>
@@ -1872,6 +1914,13 @@ function stepSlots(){
       <label class="check"><input type="checkbox" data-ab="skip" ${ab.skip?"checked":""}> Ferienwochen zählen nicht mit (nach den Ferien geht es mit der Woche weiter, die vor den Ferien als nächste dran gewesen wäre)</label>
       <p class="hint">Kontrolle: diese Woche (${fmtDate(mondayOf(today()))}) ist eine <b>${weekAB(today())}-Woche</b>, nächste Woche eine <b>${weekAB(iso(addDays(new Date(),7)))}-Woche</b>.</p>`:""}`;
 }
+function setGridN(n){ const c=state.cfg, g=gridOf();
+  if(n<g.n){ const gone=c.slots.slice(n).map(s=>s.id), cnt=slotUse(gone);
+    if(cnt && !(state.gridWarn?.ok)){ state.gridWarn={n, count:cnt}; render(); return; }
+    c.tts.forEach(v=>["A","B"].forEach(w=>{ const tt=v.tt[w]||{}; Object.keys(tt).forEach(k=>{ if(gone.includes(k.split("_").slice(1).join("_"))) delete tt[k]; }); })); }
+  g.n=n; g.breaks=g.breaks.filter(b=>+b.after<n); Object.keys(g.lens||{}).forEach(k=>{ if(+k>n) delete g.lens[k]; });
+  state.gridWarn=null; buildSlots(); persist(); render(); }
+
 function stepTT(){
   const c=state.cfg, v=curVer(), wk=c.ab.on?state.ttWeek:"A", tt=v.tt[wk] ||= {}, gs=activeGroups(), [vf,vt]=versionRange(v);
   return `<div class="row"><span class="hint">Stundenpläne:</span>${versions().map(x=>`<button class="step ${x.id===v.id?"on":""}" data-act="ttVer" data-id="${x.id}">${x.from?"ab "+fmtDate(x.from):"ab Schuljahresbeginn"}</button>`).join("")}
@@ -2236,7 +2285,7 @@ document.addEventListener("click", e=>{
       p.updated=new Date().toISOString(); persist(); closeDialog(); render();
       toast(d.mode==="full"?"Kompletter Sitzplan übernommen":"Tische übernommen – Plätze sind leer"); return; }
     case "matForgot": return dialogCheck("mat", !!$("#layer").innerHTML && !!state.sc);
-    case "hwCheck": { if(!$("#layer").innerHTML){ const a=activeBlock(); if(!a) return; state.sc={gid:a.gid,key:a.key,date:a.date,b:a}; return dialogCheck("hw", false); } return dialogCheck("hw", true); }
+    case "hwCheck": { if(!$("#layer").innerHTML){ const a=(d.key && blocksFor(d.date).find(b=>b.key===d.key)) || activeBlock(); if(!a) return; state.sc={gid:a.gid,key:a.key,date:a.date,b:a}; return dialogCheck("hw", false); } return dialogCheck("hw", true); }
     case "hwOk": { const e=entryFor(state.sc.gid,state.sc.key); e.hwChecked=true; e.hwResult="Hausaufgaben besprochen"; saveBag("plan.",state.sc.gid); return dialogStart(); }
     case "chkSave": return saveCheck();
     case "chkBack": { const fs=state.chk?.fromStart; state.chk=null; if(fs) return dialogStart(); closeDialog(); return; }
@@ -2298,6 +2347,11 @@ document.addEventListener("click", e=>{
     case "clsStudents": return dialogStudents(d.id);
     case "clsDel": { if(state.pendingDel!==d.id){ state.pendingDel=d.id; render(); return; } state.pendingDel=null;
       Object.values(state.groups).filter(g=>g.classId===d.id).forEach(delGroupData); delete state.classes[d.id]; state.legacy=state.legacy.filter(L=>L.classId!==d.id); persist(); render(); return; }
+    case "brkAdd": { const g=gridOf(), used=new Set(g.breaks.map(x=>+x.after)); let a=2; while(used.has(a) && a<g.n-1) a++; g.breaks.push({after:Math.min(a,Math.max(1,g.n-1)), len:15}); g.breaks.sort((x,y)=>x.after-y.after); buildSlots(); persist(); render(); return; }
+    case "brkDel": { const g=gridOf(); g.breaks.splice(+d.i,1); buildSlots(); persist(); render(); return; }
+    case "slenReset": { const g=gridOf(); delete g.lens[d.i]; buildSlots(); persist(); render(); return; }
+    case "gridWarnYes": { const w=state.gridWarn; if(w){ w.ok=true; setGridN(w.n); } return; }
+    case "gridWarnNo": state.gridWarn=null; render(); return;
     case "slotAdd": { const l=c.slots[c.slots.length-1], from=l?fromMin(toMin(l.to)+5):"08:00"; c.slots.push({id:uid8("t"), from, to:fromMin(toMin(from)+45)}); persist(); render(); return; }
     case "slotDel": c.slots=c.slots.filter(s=>s.id!==d.id); persist(); render(); return;
     case "ttWeek": state.ttWeek=d.w; render(); return;
@@ -2343,6 +2397,12 @@ document.addEventListener("change", e=>{
     if(t.checked){ if(g) g.active=true; else { g={id:uid8("g"), classId:cid, subjectId:sid, active:true, wW:subj(sid)?.wW??50}; state.groups[g.id]=g; } }
     else if(g){ if(groupData(g) || Object.values(state.plans).some(p=>p.gid===g.id)) g.active=false; else delGroupData(g); }
     persist(); render(); return; }
+  if(d.grid){ const g=gridOf();
+    if(d.grid==="n"){ const n=Math.max(1,Math.min(16,Math.round(+t.value||1))); if(n!==g.n) setTimeout(()=>setGridN(n),0); else setTimeout(render,0); return; }
+    if(d.grid==="start"){ if(!t.value) return setTimeout(render,0); g.start=t.value; } else g.len=Math.max(5,Math.min(240,Math.round(+t.value||45)));
+    buildSlots(); persist(); setTimeout(render,0); return; }
+  if(d.brk!==undefined){ const g=gridOf(), br=g.breaks[+d.brk]; if(!br) return; br[d.bk]=Math.max(1,Math.round(+t.value||1)); g.breaks.sort((x,y)=>x.after-y.after); buildSlots(); persist(); setTimeout(render,0); return; }
+  if(d.slen){ const g=gridOf(), v=Math.max(5,Math.min(240,Math.round(+t.value||g.len))); g.lens ||= {}; if(v===+g.len) delete g.lens[d.slen]; else g.lens[d.slen]=v; buildSlots(); persist(); setTimeout(render,0); return; }
   if(d.slot){ const s=c.slots.find(x=>x.id===d.slot); if(!s) return; s[d.sk]=t.value;
     if(d.sk==="from" && (!s.to || s.to<=s.from)) s.to=fromMin(toMin(s.from)+45);
     c.slots.sort((a,b)=>a.from.localeCompare(b.from)); persist(); render(); return; }
