@@ -391,6 +391,7 @@ td.fehl{white-space:nowrap}
 .cxtag{cursor:pointer;text-align:left}
 .cxrow{opacity:.85;background:var(--mid-bg)}
 .cxChoice{display:grid;gap:8px;margin-top:8px}
+.fehl .pct{font-weight:600;color:var(--minus)}
 </style>
 </head>
 <body class="locked">
@@ -859,6 +860,19 @@ function missingCardHTML(gid){
     ${gid?"":`<p class="hint">Vergangene Stunden laut Stundenplan, zu denen noch nichts gespeichert ist${state.missAll?" – seit Schuljahresbeginn":" – letzte 14 Tage"}. „Nicht erfassen“ blendet eine Stunde aus (z. B. wenn sie nicht stattfand).</p>`}
     ${m.length?`<div class="list">${m.slice().reverse().map(missRow).join("")}</div>`:`<p class="hint">In den letzten 14 Tagen ist alles erfasst. Ältere Stunden zeigt der Schalter „Alle seit Schuljahresbeginn anzeigen“.</p>`}</section>`;
 }
+/* Gehaltene Stunden im Zeitraum (Basis für Fehlstunden in %): Stunden laut Stundenplan bis jetzt – auch ohne Eintrag –,
+   ohne ausgefallene und „nicht erfassen“; dazu erfasste Stunden außerhalb des Stundenplans (z. B. Vertretung) */
+function heldCount(gid, from, to){
+  const c=state.cfg, t=today(), now=nowMin(), a=from&&from>c.start?from:c.start, e0=to&&to<c.end?to:c.end, e=e0<t?e0:t, skip=skipOf(gid);
+  if(a>e) return 0;
+  const counted=new Set();
+  groupBlocks(gid,a,e).forEach(b=>{ if(isCancelled(b) || skip.includes(b.date+"|"+b.key) || (b.date===t && toMin(b.to)>now)) return; counted.add(b.key); });
+  let extra=0; const byDate={};
+  lessonsOf(gid).forEach(l=>{ if(l.date>=a && l.date<=e) byDate[l.date]=(byDate[l.date]||0)+1; });
+  Object.entries(byDate).forEach(([ds,n])=>{ const m=[...recordedKeys(gid,ds)].filter(k=>counted.has(k)).length; extra+=Math.max(0,n-m); });
+  return counted.size+extra;
+}
+const pctFmt = (n, of) => { if(!of) return ""; const v=n/of*100; return v>0 && v<1 ? "<1 %" : Math.round(v)+" %"; };
 /* Kopfzeile: Unterreiter der Lerngruppe */
 function renderSubbar(){
   const sb=$("#subbar"); if(!sb) return;
@@ -1236,7 +1250,7 @@ function aggregate(k, lessons){
 }
 function renderStats(app){
   const gid=state.cur.gid, k=klassOf(gid), all=lessonsOf(gid).slice().sort((a,b)=>(b.date+b.savedAt).localeCompare(a.date+a.savedAt));
-  const ls=all.filter(inRange);
+  const ls=all.filter(inRange), held=heldCount(gid, state.from, state.to);
   let rows=aggregate(k, ls);
   const hwl=hwOf(gid).filter(inRange), mat=matOf(gid), hwn={};
   hwl.forEach(h=>h.sids.forEach(s=>hwn[s]=(hwn[s]||0)+1));
@@ -1249,7 +1263,7 @@ function renderStats(app){
   app.innerHTML=`
     <div class="lessonbar">
       <div><div class="h1">${esc(glabel(gid))} · Mitarbeit</div>
-        <div class="status"><b>${ls.length}</b> gespeicherte Stunden im Zeitraum · Die laufende Stunde zählt erst nach „Stunde abschließen“.</div></div>
+        <div class="status"><b>${ls.length}</b> gespeicherte Stunden im Zeitraum · <b>${held}</b> gehaltene Stunden laut Stundenplan (Basis für Fehlstd in %, ohne ausgefallene) · Die laufende Stunde zählt erst nach „Stunde abschließen“.</div></div>
       <div class="spacer"></div>
       <label class="field">Von<input type="date" id="fFrom" value="${state.from}"></label>
       <label class="field">Bis<input type="date" id="fTo" value="${state.to}"></label>
@@ -1264,7 +1278,7 @@ function renderStats(app){
           <tbody>${rows.map(r=>`
             <tr class="stud" data-exp="${r.sid}" aria-expanded="${state.expanded===r.sid}"><td><b>${esc(r.name)}</b>${k.students[r.sid]?"":` <span class="hint">(entfernt)</span>`}</td>
               <td class="num" style="color:var(--plus)">${r.p}</td><td class="num" style="color:var(--mid)">${r.o}</td><td class="num" style="color:var(--minus)">${r.m}</td>
-              <td class="num"><b>${r.total}</b></td><td class="num">${r.present}/${ls.length}</td><td class="num fehl">${r.abs?`<b>${r.abs}</b>`:"–"}${r.late?`<span class="hint"> + ${r.late} versp.</span>`:""}</td>
+              <td class="num"><b>${r.total}</b></td><td class="num">${r.present}/${ls.length}</td><td class="num fehl">${r.abs?`<b>${r.abs}</b>${held?` <span class="pct">(${pctFmt(r.abs,held)})</span>`:""}`:"–"}${r.late?`<span class="hint"> + ${r.late} versp.</span>`:""}</td>
               <td class="num">${r.present?r.rate.toFixed(1).replace(".",","):"–"}</td>
               <td class="num">${r.qual===null?"–":(r.qual>0?"+":"")+r.qual.toFixed(2).replace(".",",")}</td>
               <td class="num" style="${r.hw?"color:var(--minus);font-weight:700":""}">${r.hw||"–"}</td><td class="num" style="${r.mat?"color:var(--mid);font-weight:700":""}">${r.mat||"–"}</td>
