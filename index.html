@@ -1223,7 +1223,7 @@ function renderStats(app){
     <div class="col2">
       <section class="card"><h2>Beteiligung pro Schüler</h2>
         <div class="tablewrap"><table>
-          <thead><tr>${th("name","Name")}${th("p","+",1)}${th("o","o",1)}${th("m","–",1)}${th("total","Summe",1)}${th("present","Anwesend",1)}${th("abs","Fehlst.",1)}${th("rate","Ø / Std.",1)}${th("qual","Qualität",1)}${th("hw","ohne HA",1)}${th("mat","Material",1)}<th>Verteilung</th></tr></thead>
+          <thead><tr>${th("name","Name")}${th("p","+",1)}${th("o","o",1)}${th("m","–",1)}${th("total","Summe",1)}${th("present","Anwesend",1)}${th("abs","Fehlstd",1)}${th("rate","Ø / Std.",1)}${th("qual","Qualität",1)}${th("hw","ohne HA",1)}${th("mat","Material",1)}<th>Verteilung</th></tr></thead>
           <tbody>${rows.map(r=>`
             <tr class="stud" data-exp="${r.sid}" aria-expanded="${state.expanded===r.sid}"><td><b>${esc(r.name)}</b>${k.students[r.sid]?"":` <span class="hint">(entfernt)</span>`}</td>
               <td class="num" style="color:var(--plus)">${r.p}</td><td class="num" style="color:var(--mid)">${r.o}</td><td class="num" style="color:var(--minus)">${r.m}</td>
