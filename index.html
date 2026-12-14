@@ -357,6 +357,8 @@ table.gbook tfoot small{display:block;font-weight:500;font-size:11px;color:var(-
 .cloudBox .okmsg{color:var(--plus);font-weight:700;margin:6px 0 0}
 .adminTxt textarea{width:100%;font:13px/1.4 ui-monospace,Menlo,monospace;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg,#fff);margin:6px 0}
 .adminTxt summary{cursor:pointer;font-weight:600}
+.pdfOpts{display:grid;gap:6px;margin:6px 0 10px}
+.pdfOpts b{margin-top:6px}
 </style>
 </head>
 <body class="locked">
@@ -491,7 +493,7 @@ function writeCore(){
   LS.set("cfg",state.cfg); LS.set("classes2",state.classes); LS.set("groups",state.groups); LS.set("plans",state.plans); LS.set("legacy",state.legacy); LS.set("mb.dirty",true);
   setSaveState(LS.ok?"Verschlüsselt gespeichert":"Speichern fehlgeschlagen");
 }
-function persist(now){ clearMemo(); clearTimeout(coreTimer); setSaveState("Ungespeicherte Änderung …"); if(now) writeCore(); else coreTimer=setTimeout(writeCore,500); }
+function persist(now){ clearMemo(); clearTimeout(coreTimer); setSaveState("Ungespeicherte Änderung …"); if(now){ writeCore(); seal(); } else coreTimer=setTimeout(writeCore,500); }
 function flushCore(){ if(coreTimer){ clearTimeout(coreTimer); writeCore(); } }
 
 function lessonsOf(gid){ return state.lessons[gid] ||= LS.get("mb.lessons."+gid, []); }
@@ -771,32 +773,129 @@ function renderToday(app){
     ${missing.length?`<section class="card"><h2>Mündliche Noten ${monthName(month)}</h2><p class="hint">Noch nicht eingetragen. Die App fragt am Ende der nächsten Stunde der Lerngruppe danach.</p><div class="chips">${missing.map(g=>`<button class="tag warn" data-opengrades="${g.id}">${esc(glabel(g.id))}</button>`).join("")}</div></section>`:""}`;
 }
 
+/* ---------- Vornamen-Anzeige ---------- */
+function firstNameOf(n){ n=String(n||"").trim(); if(n.includes(",")) return n.split(",").slice(1).join(",").trim()||n; return n.split(/\s+/)[0]; }
+function lastNameOf(n){ n=String(n||"").trim(); if(n.includes(",")) return n.split(",")[0].trim(); const w=n.split(/\s+/); return w.length>1?w[w.length-1]:""; }
+function shortNames(k){
+  const ids=Object.keys(k.students), fn={}, count=m=>{ const c={}; ids.forEach(id=>c[m[id]]=(c[m[id]]||0)+1); return c; };
+  ids.forEach(id=>fn[id]=firstNameOf(k.students[id]));
+  let c=count(fn); ids.forEach(id=>{ if(c[fn[id]]>1){ const l=lastNameOf(k.students[id]); fn[id]=l?`${fn[id]} ${l[0]}.`:k.students[id]; } });
+  c=count(fn); ids.forEach(id=>{ if(c[fn[id]]>1) fn[id]=k.students[id]; });
+  return fn;
+}
+const seatNames = k => state.cfg.firstNames ? shortNames(k) : k.students;
+
+/* ---------- Gleicher Sitzplan in allen Räumen einer Lerngruppe ---------- */
+const layoutKey = p => JSON.stringify([p.rows, p.cols, Object.entries(p.seats||{}).sort(), Object.keys(p.gaps||{}).filter(x=>p.gaps[x]).sort()]);
+const otherRooms = p => roomsOf(p.gid).filter(r=>r!==p.room);
+const roomName = r => r ? "Raum "+r : "ohne Raum";
+function diffRooms(p){ const me=layoutKey(p); return otherRooms(p).filter(r=>{ const q=findPlan(p.gid,r); return !q || layoutKey(q)!==me; }); }
+function syncRooms(p, rooms){
+  (rooms||otherRooms(p)).forEach(r=>{ const q=getPlan(p.gid,r); if(!q||q===p) return;
+    q.rows=p.rows; q.cols=p.cols; q.seats={...p.seats}; q.gaps={...(p.gaps||{})}; q.updated=new Date().toISOString(); });
+}
+
+/* ---------- Sitzplan als PDF (A4 quer, Blick vom Pult) ---------- */
+const PDFW=842, PDFH=595;
+let pdfCtx=null;
+function pdfTextW(s, bold, size){ pdfCtx ||= document.createElement("canvas").getContext("2d"); pdfCtx.font=`${bold?"bold ":""}100px Helvetica, Arial, "Liberation Sans", sans-serif`; return pdfCtx.measureText(s).width/100*size; }
+const PDF_MAP={"€":0x80,"‚":0x82,"„":0x84,"…":0x85,"•":0x95,"‘":0x91,"’":0x92,"“":0x93,"”":0x94,"–":0x96,"—":0x97};
+function pdfHex(s){ let h=""; for(const ch of String(s)){ let c=ch.codePointAt(0); if(PDF_MAP[ch]) c=PDF_MAP[ch]; else if(c>255||(c>=0x80&&c<0xA0)||c<32) c=63; h+=c.toString(16).padStart(2,"0"); } return "<"+h+">"; }
+const pn=v=>String(Math.round(v*100)/100);
+const pdfText=(x,y,s,size,bold)=>`BT /${bold?"F2":"F1"} ${pn(size)} Tf ${pn(x)} ${pn(y)} Td ${pdfHex(s)} Tj ET\n`;
+function pdfFit(name, maxW, maxH){
+  const w1=pdfTextW(name,true,1), one=Math.min(16, maxW/w1, maxH*0.75);
+  const words=name.split(/\s+/); if(words.length<2) return {lines:[name], size:Math.max(5,one)};
+  let best=null;
+  for(let i=1;i<words.length;i++){ const a=words.slice(0,i).join(" "), b=words.slice(i).join(" "), w=Math.max(pdfTextW(a,true,1),pdfTextW(b,true,1));
+    if(!best||w<best.w) best={w, lines:[a,b]}; }
+  const two=Math.min(16, maxW/best.w, maxH/2.4);
+  return one>=two*0.8 ? {lines:[name], size:Math.max(5,one)} : {lines:best.lines, size:Math.max(5,two)};
+}
+function seatPageStream(p, first, teacher){
+  const k=klassOf(p.gid), N=first?shortNames(k):k.students, M=36; let s="";
+  s+="0 g\n"+pdfText(M, PDFH-M-18, `Sitzplan ${glabel(p.gid)}${p.room?" · Raum "+p.room:""}`, 20, true);
+  s+="0.35 g\n"+pdfText(M, PDFH-M-36, [`Stand: ${fmtDate(today())}`, teacher?`Lehrkraft: ${teacher}`:"", "Blick vom Pult"].filter(Boolean).join("   ·   "), 10, false);
+  const bw=280, bh=26, bx=(PDFW-bw)/2, by=M, bt="Tafel · Pult";
+  s+=`0.86 g ${pn(bx)} ${pn(by)} ${pn(bw)} ${pn(bh)} re f\n0.2 g\n`+pdfText((PDFW-pdfTextW(bt,true,11))/2, by+9, bt, 11, true);
+  const top=PDFH-M-52, bottom=by+bh+18, g=8, availW=PDFW-2*M, availH=top-bottom;
+  let cw=Math.min(170,(availW-(p.cols-1)*g)/p.cols), ch=Math.min((availH-(p.rows-1)*g)/p.rows, cw*0.62);
+  const gw=p.cols*cw+(p.cols-1)*g, gh=p.rows*ch+(p.rows-1)*g, x0=(PDFW-gw)/2, y0=bottom+(availH-gh)/2;
+  for(let r=0;r<p.rows;r++) for(let col=0;col<p.cols;col++){
+    const key=`${r}_${col}`; if(p.gaps?.[key]) continue;
+    const x=x0+col*(cw+g), y=y0+r*(ch+g), sid=p.seats[key], name=sid&&k.students[sid]?N[sid]:"";
+    if(!name){ s+=`0.75 G 0.6 w [3 2] 0 d ${pn(x)} ${pn(y)} ${pn(cw)} ${pn(ch)} re S [] 0 d\n`; continue; }
+    s+=`0.95 g 0.45 G 0.9 w ${pn(x)} ${pn(y)} ${pn(cw)} ${pn(ch)} re B\n0 g\n`;
+    const f=pdfFit(name, cw-10, ch-8), lh=f.size*1.15;
+    let ty=y+ch/2+(f.lines.length-1)*lh/2-f.size*0.35;
+    f.lines.forEach(l=>{ s+=pdfText(x+(cw-pdfTextW(l,true,f.size))/2, ty, l, f.size, true); ty-=lh; });
+  }
+  return s;
+}
+function buildPdf(streams, title){
+  const objs=["<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
+  const add=o=>{ objs.push(o); return objs.length; }, kids=[];
+  streams.forEach(c=>{ const ci=add(`<< /Length ${c.length} >>\nstream\n${c}endstream`);
+    kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDFW} ${PDFH}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${ci} 0 R >>`)); });
+  objs[1]=`<< /Type /Pages /Kids [${kids.map(i=>i+" 0 R").join(" ")}] /Count ${kids.length} >>`;
+  const info=add(`<< /Title ${pdfHex(title)} /Producer ${pdfHex("Mitarbeit")} >>`);
+  let out="%PDF-1.4\n"; const offs=[];
+  objs.forEach((o,i)=>{ offs.push(out.length); out+=`${i+1} 0 obj\n${o}\nendobj\n`; });
+  const xref=out.length;
+  out+=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`+offs.map(o=>String(o).padStart(10,"0")+" 00000 n \n").join("")+`trailer\n<< /Size ${objs.length+1} /Root 1 0 R /Info ${info} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Uint8Array.from(out, ch=>ch.charCodeAt(0)&255);
+}
+function dialogPdf(){
+  const p=P(), k=klassOf(p.gid), cid=G(p.gid).classId, c=state.cfg;
+  const all=activeGroups().filter(g=>g.classId===cid).flatMap(g=>{ const rs=roomsOf(g.id); return (rs.length?rs:[""]).map(r=>({gid:g.id, room:r})); })
+    .sort((a,b)=>byName(glabel(a.gid)+" "+a.room, glabel(b.gid)+" "+b.room));
+  $("#layer").innerHTML=`<div class="overlay"><form class="dialog" id="dlgPdf"><h2>Sitzplan als PDF</h2>
+    <p class="hint">Ein Blatt A4 quer pro Sitzplan, Blick vom Pult aus – wie in der App. Auf dem iPad öffnet sich danach das Teilen-Menü (Drucken, AirDrop, Mail, In Dateien sichern).</p>
+    <div class="pdfOpts"><b>Umfang</b>
+      <label class="check"><input type="radio" name="scope" value="one" checked> Dieser Sitzplan: ${esc(glabel(p.gid))} · ${esc(roomName(p.room))}</label>
+      <label class="check"><input type="radio" name="scope" value="class" ${all.length>1?"":"disabled"}> Alle Sitzpläne der Klasse ${esc(k.name)} (${all.length} ${all.length===1?"Plan":"Pläne"})</label>
+      <b>Namen</b>
+      <label class="check"><input type="radio" name="names" value="full" ${c.firstNames?"":"checked"}> Vollständig, wie in der Klassenliste</label>
+      <label class="check"><input type="radio" name="names" value="first" ${c.firstNames?"checked":""}> Nur Vornamen <span class="hint">(bei gleichen Vornamen mit Anfangsbuchstaben des Nachnamens)</span></label></div>
+    <label class="field">Lehrkraft (optional, steht in der Überschrift)<input name="teacher" value="${esc(c.teacher||"")}" autocomplete="off"></label>
+    <div class="actions"><button type="button" class="btn" data-act="closeDlg">Abbrechen</button><span class="spacer"></span><button class="btn primary">PDF erstellen</button></div></form></div>`;
+  $("#dlgPdf").onsubmit=e=>{ e.preventDefault(); const f=new FormData(e.target), t=String(f.get("teacher")||"").trim();
+    if(t!==(c.teacher||"")){ c.teacher=t; persist(true); }
+    const cls=f.get("scope")==="class", plans=cls?all.map(x=>getPlan(x.gid,x.room)).filter(Boolean):[p];
+    try{
+      const bytes=buildPdf(plans.map(x=>seatPageStream(x, f.get("names")==="first", t)), cls?`Sitzpläne ${k.name}`:`Sitzplan ${glabel(p.gid)}`);
+      const fname=(cls?`Sitzplaene_${k.name}`:`Sitzplan_${glabel(p.gid)}${p.room?"_Raum_"+p.room:""}`).replace(/[^\wÄÖÜäöüß-]+/g,"_").replace(/_+/g,"_")+".pdf";
+      downloadFile(fname, bytes, "application/pdf"); closeDialog(); render(); toast(plans.length>1?`PDF mit ${plans.length} Sitzplänen erstellt`:"PDF erstellt");
+    }catch(err){ toast("PDF konnte nicht erstellt werden"); }
+  };
+}
+
 /* Unterricht */
 function seatGridHTML(p, k, mode){
   let h=`<div class="grid" style="grid-template-columns:repeat(${p.cols},150px)">`;
   const seatedSids=new Set(Object.values(p.seats));
-  const sorted=Object.entries(k.students).sort((a,b)=>byName(a[1],b[1]));
+  const sorted=Object.entries(k.students).sort((a,b)=>byName(a[1],b[1])), N=seatNames(k);
   const options = sid => { const free=sorted.filter(([id])=>!seatedSids.has(id)), taken=sorted.filter(([id])=>seatedSids.has(id) && id!==sid);
     return `<option value="">— leer —</option>`
-      + (sid && k.students[sid] ? `<option value="${sid}" selected>${esc(k.students[sid])}</option>` : "")
-      + (free.length ? `<optgroup label="Noch ohne Platz">${free.map(([id,n])=>`<option value="${id}">${esc(n)}</option>`).join("")}</optgroup>` : "")
-      + (taken.length ? `<optgroup label="Sitzt bereits (wechselt den Platz)">${taken.map(([id,n])=>`<option value="${id}" class="taken">${esc(n)} (sitzt bereits)</option>`).join("")}</optgroup>` : ""); };
+      + (sid && k.students[sid] ? `<option value="${sid}" selected>${esc(N[sid])}</option>` : "")
+      + (free.length ? `<optgroup label="Noch ohne Platz">${free.map(([id])=>`<option value="${id}">${esc(N[id])}</option>`).join("")}</optgroup>` : "")
+      + (taken.length ? `<optgroup label="Sitzt bereits (wechselt den Platz)">${taken.map(([id])=>`<option value="${id}" class="taken">${esc(N[id])} (sitzt bereits)</option>`).join("")}</optgroup>` : ""); };
   for(let r=p.rows-1;r>=0;r--) for(let col=0;col<p.cols;col++){
     const key=`${r}_${col}`, sid=p.seats[key], gap=p.gaps?.[key];
     if(mode==="edit"){
       h+=`<div class="seat ${sid?"":"empty"} ${sid&&k.students[sid]?vhSeatClass(p.gid,sid):""}" data-seat="${key}" ${sid?'draggable="true"':""}>
-        <div class="seatEdit"><span class="lbl">Reihe ${r+1} · Platz ${col+1}</span>${sid&&k.students[sid]?`<button class="namebtn" data-stud="${sid}" title="Schüler bearbeiten">${nameStar(p.gid,sid,k.students[sid])}${vhBadge(p.gid,sid)}</button>`:""}
+        <div class="seatEdit"><span class="lbl">Reihe ${r+1} · Platz ${col+1}</span>${sid&&k.students[sid]?`<button class="namebtn" data-stud="${sid}" title="Schüler bearbeiten">${nameStar(p.gid,sid,N[sid])}${vhBadge(p.gid,sid)}</button>`:""}
         ${gap?`<span class="hint">Gang / kein Tisch</span>`:`<select data-assign="${key}" aria-label="Schüler für Reihe ${r+1}, Platz ${col+1}">${options(sid)}</select>`}
         <button class="btn small" data-gap="${key}" style="margin-top:auto">${gap?"Tisch einfügen":"Kein Tisch"}</button></div></div>`;
       continue;
     }
     if(gap){ h+=`<div class="seat gap" aria-hidden="true"></div>`; continue; }
     if(mode==="check" && sid && k.students[sid]){ const cl=state.ckCl, inL=cl.sids.includes(sid), on=!!cl.done[sid];
-      h+=`<button class="seat ckseat ${on?"on":""} ${inL?"":"off"}" data-ckseat="${sid}" ${inL?"":"disabled"}><span class="nm">${nameStar(p.gid,sid,k.students[sid])}</span><span class="ckmark">${inL?(on?"✓":"○"):"nicht in der Liste"}</span></button>`; continue; }
+      h+=`<button class="seat ckseat ${on?"on":""} ${inL?"":"off"}" data-ckseat="${sid}" ${inL?"":"disabled"}><span class="nm">${nameStar(p.gid,sid,N[sid])}</span><span class="ckmark">${inL?(on?"✓":"○"):"nicht in der Liste"}</span></button>`; continue; }
     if(!sid || !k.students[sid]){ h+=`<div class="seat empty" aria-hidden="true"></div>`; continue; }
     const v=p.current[sid]||{}, abs=p.absent?.[sid];
     h+=`<div class="seat ${abs?"absent":""} ${vhSeatClass(p.gid,sid)}" data-sid="${sid}">
-      <button class="name" data-absent="${sid}" title="Antippen: als abwesend markieren">${nameStar(p.gid,sid,k.students[sid])}${vhBadge(p.gid,sid)}</button>
+      <button class="name" data-absent="${sid}" title="Antippen: als abwesend markieren">${nameStar(p.gid,sid,N[sid])}${vhBadge(p.gid,sid)}</button>
       <div class="btns">${K.map(x=>`<button class="rate ${x}" data-rate="${x}" data-sid="${sid}" aria-label="${esc(k.students[sid])}: ${x==="p"?"gut":x==="o"?"mittel":"schlecht"}" ${abs?"disabled":""}><span class="sym">${SYM[x]}</span><span class="n">${v[x]||0}</span></button>`).join("")}</div></div>`;
   }
   return h+`</div><div class="board">Tafel · Pult</div>`;
@@ -864,7 +963,7 @@ function renderEdit(app){
   const p=P(), k=klassOf(p.gid), cid=G(p.gid).classId;
   app.innerHTML=`
     <section class="panel">
-      <div><div class="h1">Sitzplan · ${esc(glabel(p.gid))}${p.room?` · Raum ${esc(p.room)}`:""}</div>
+      <div><div class="h1">Sitzplan · ${esc(glabel(p.gid))} · ${esc(roomName(p.room))}</div>
         <p class="hint">Jede Lerngruppe hat pro Raum einen eigenen Sitzplan. Die Schülerliste gilt für die ganze Klasse ${esc(k.name)} in allen Fächern.</p></div>
       <div class="row">
         <label class="field">Reihen<input id="fRows" type="number" min="1" max="12" value="${p.rows}"></label>
@@ -873,9 +972,14 @@ function renderEdit(app){
         <div class="spacer"></div>
         <button class="btn" data-act="shuffle">Zufällig verteilen</button>
         <button class="btn" data-act="fill">Freie Plätze auffüllen</button>
+        <button class="btn" data-act="pdfDlg">Als PDF …</button>
+        <label class="check"><input type="checkbox" id="firstNames" ${state.cfg.firstNames?"checked":""}> Nur Vornamen</label>
         <button class="btn" data-act="checks">Checklisten (${activeChecks(p.gid).length})</button>
       <button class="btn" data-act="vorhaben">Vorhaben (${vhCount(p.gid)})</button>
       </div>
+      ${(()=>{ const o=otherRooms(p), d=diffRooms(p); if(!o.length) return "";
+        return d.length?`<div class="notice warn"><span>Diese Lerngruppe hat auch Unterricht in <b>${d.map(roomName).map(esc).join(", ")}</b> – dort gilt ein <b>anderer</b> Sitzplan. Änderungen hier gelten nur für ${esc(roomName(p.room))}.</span><button class="btn small" data-act="syncRooms">Diesen Sitzplan auch für ${esc(d.map(roomName).join(", "))} übernehmen</button></div>`
+          :`<p class="hint">Gleicher Sitzplan wie in ${esc(o.map(roomName).join(", "))}. Änderungen hier gelten nur für ${esc(roomName(p.room))} – danach kannst du sie übertragen.</p>`; })()}
       <div class="col2">${namesFormHTML(k)}${rosterHTML(k,p)}</div>
       <p class="hint">Plätze per Auswahlliste besetzen oder belegte Tische auf einen anderen Tisch ziehen (tauscht die Plätze). „Kein Tisch“ markiert Gänge.</p>
     </section>
@@ -2110,6 +2214,7 @@ function dialogCopyPlan(srcId){
     <h2>Was soll übernommen werden?</h2>
     <p class="hint">Von <b>${esc(glabel(x.gid))}${x.room?" · Raum "+esc(x.room):""}</b></p>
     ${seatedNow?`<div class="notice warn">Die aktuelle Sitzordnung (${seatedNow} Schüler) wird dabei ersetzt.</div>`:""}
+    ${otherRooms(p).length?`<label class="check"><input type="checkbox" id="cpAll" checked> Auch für die anderen Räume dieser Lerngruppe übernehmen (${esc(otherRooms(p).map(roomName).join(", "))})</label>`:""}
     <button class="pickrow" data-act="copyDo" data-id="${x.id}" data-mode="desks"><span><b>Nur die Tische</b><br><span class="hint">Reihen, Plätze und Gänge. Alle Plätze bleiben leer – verteilen über die Auswahllisten oder „Zufällig verteilen“.</span></span></button>
     ${same?`<button class="pickrow" data-act="copyDo" data-id="${x.id}" data-mode="full"><span><b>Kompletter Sitzplan</b><br><span class="hint">Tische und Sitzordnung der Schüler.</span></span></button>`
       :`<p class="hint">„Kompletter Sitzplan“ gibt es nur innerhalb derselben Klasse, weil in ${esc(klassOf(x.gid).name)} andere Schüler sitzen.</p>`}
@@ -2427,7 +2532,7 @@ document.addEventListener("click", e=>{
     p.updated=new Date().toISOString(); updateLessonBar(); persist(); return;
   }
   if(d.absent && p){ const sid=d.absent; p.absent ||= {}; p.absent[sid]=!p.absent[sid]; if(!p.absent[sid]) delete p.absent[sid]; persist(); render(); return; }
-  if(d.gap && p){ const k=d.gap; p.gaps ||= {}; if(p.gaps[k]) delete p.gaps[k]; else { p.gaps[k]=true; delete p.seats[k]; } persist(); render(); return; }
+  if(d.gap && p){ const k=d.gap; p.gaps ||= {}; if(p.gaps[k]) delete p.gaps[k]; else { p.gaps[k]=true; delete p.seats[k]; } persist(true); render(); return; }
   if(d.rm){ const [cid,sid]=d.rm.split("|"), k=state.classes[cid]; if(!k) return; delete k.students[sid];
     Object.values(state.plans).forEach(x=>{ if(G(x.gid)?.classId!==cid) return; for(const s in x.seats) if(x.seats[s]===sid) delete x.seats[s]; delete x.current[sid]; delete x.absent[sid]; });
     persist(); rerenderStudents(); return; }
@@ -2460,8 +2565,10 @@ document.addEventListener("click", e=>{
     case "copyDo": { const x=state.plans[d.id], k=klassOf(p.gid); if(!x) return;
       p.rows=x.rows; p.cols=x.cols; p.gaps={...(x.gaps||{})};
       p.seats = d.mode==="full" ? Object.fromEntries(Object.entries(x.seats).filter(([,s])=>k.students[s])) : {};
-      p.updated=new Date().toISOString(); persist(); closeDialog(); render();
-      toast(d.mode==="full"?"Kompletter Sitzplan übernommen":"Tische übernommen – Plätze sind leer"); return; }
+      p.updated=new Date().toISOString(); const all=!!$("#cpAll")?.checked; if(all) syncRooms(p); persist(true); closeDialog(); render();
+      toast((d.mode==="full"?"Kompletter Sitzplan übernommen":"Tische übernommen – Plätze sind leer")+(all?" (alle Räume)":"")); return; }
+    case "pdfDlg": return dialogPdf();
+    case "syncRooms": { const r=diffRooms(p); syncRooms(p, r); persist(true); render(); toast(`Sitzplan für ${r.map(roomName).join(", ")} übernommen`); return; }
     case "matForgot": return dialogCheck("mat", !!$("#layer").innerHTML && !!state.sc);
     case "hwCheck": { if(!$("#layer").innerHTML){ const a=(d.key && blocksFor(d.date).find(b=>b.key===d.key)) || activeBlock(); if(!a) return; state.sc={gid:a.gid,key:a.key,date:a.date,b:a}; return dialogCheck("hw", false); } return dialogCheck("hw", true); }
     case "hwOk": { const e=entryFor(state.sc.gid,state.sc.key); e.hwChecked=true; e.hwResult="Hausaufgaben besprochen"; saveBag("plan.",state.sc.gid); return dialogStart(); }
@@ -2490,7 +2597,7 @@ document.addEventListener("click", e=>{
       const open=free.filter(key=>!p.seats[key]);
       ids.forEach((sid,i)=>{ if(open[i]) p.seats[open[i]]=sid; });
       if(ids.length>open.length) toast(`${ids.length-open.length} Schüler haben keinen Platz – Reihen oder Plätze erhöhen`);
-      persist(); render(); return; }
+      persist(true); render(); return; }
     case "halfyear": { const t=today(); if(c.half && t>=c.half){ state.from=c.half; state.to=c.end; } else { state.from=c.start; state.to=c.half?iso(addDays(parseD(c.half),-1)):c.end; } render(); return; }
     case "wholeyear": state.from=c.start; state.to=c.end; render(); return;
     case "csv": return exportCSV();
@@ -2590,6 +2697,7 @@ document.addEventListener("change", e=>{
     v.from=t.value; persist(); render(); return; }
   if(d.pl){ const gid=state.cur.gid, x=entryFor(gid, d.pl), v=t.value.trim(); if(d.pk==="hw" && v!==(x.hw||"")){ x.hwChecked=false; x.hwResult=""; }
     x[d.pk]=v; if(!hasPlan(x) && !x.cancelled) delete planOf(gid)[d.pl]; saveBag("plan.",gid); return; }
+  if(t.id==="firstNames"){ state.cfg.firstNames=t.checked; persist(true); render(); return; }
   if(t.id==="showPastT"){ state.showPastT=t.checked; render(); return; }
   if(t.id==="showDoneTd"){ state.showDoneTd=t.checked; render(); return; }
   if(t.id==="planPast"){ state.planPast=t.checked; render(); return; }
@@ -2601,11 +2709,11 @@ document.addEventListener("change", e=>{
     if(t.id==="fFrom"){ state.from=t.value; render(); } if(t.id==="fTo"){ state.to=t.value; render(); } return; }
   if(d.assign){ const key=d.assign, sid=t.value;
     if(sid){ for(const k in p.seats) if(p.seats[k]===sid) delete p.seats[k]; p.seats[key]=sid; } else delete p.seats[key];
-    persist(); render(); return; }
+    persist(true); render(); return; }
   if(t.id==="fRows"||t.id==="fCols"){ p.rows=clamp(+$("#fRows").value,1,12); p.cols=clamp(+$("#fCols").value,1,14);
     for(const k in p.seats){ const [r,col]=k.split("_").map(Number); if(r>=p.rows||col>=p.cols) delete p.seats[k]; }
-    persist(); render(); return; }
-  if(t.id==="copyFrom" && t.value){ const s=state.plans[t.value]; if(s){ p.rows=s.rows; p.cols=s.cols; p.seats={...s.seats}; p.gaps={...(s.gaps||{})}; persist(); render(); toast("Sitzordnung übernommen"); } return; }
+    persist(true); render(); return; }
+  if(t.id==="copyFrom" && t.value){ const s=state.plans[t.value]; if(s){ p.rows=s.rows; p.cols=s.cols; p.seats={...s.seats}; p.gaps={...(s.gaps||{})}; persist(true); render(); toast("Sitzordnung übernommen"); } return; }
 });
 /* Drag & Drop im Sitzplan-Editor: Plätze tauschen */
 let dragKey=null;
@@ -2614,7 +2722,7 @@ document.addEventListener("dragover", e=>{ const s=e.target.closest?.(".seat[dat
 document.addEventListener("drop", e=>{ const s=e.target.closest?.(".seat[data-seat]"); if(!s||!dragKey) return; e.preventDefault();
   const p=P(), to=s.dataset.seat; if(!p || p.gaps?.[to]) return;
   const a=p.seats[dragKey], b=p.seats[to]; if(b) p.seats[dragKey]=b; else delete p.seats[dragKey]; if(a) p.seats[to]=a;
-  dragKey=null; persist(); render(); });
+  dragKey=null; persist(true); render(); });
 document.addEventListener("dragend", ()=>{ dragKey=null; $$(".seat.drop").forEach(x=>x.classList.remove("drop")); });
 
 window.addEventListener("beforeunload", ()=>{ flushCore(); if(sealTimer) seal(); });
