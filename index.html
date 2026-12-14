@@ -390,6 +390,7 @@ table.gbook tfoot small{display:block;font-weight:500;font-size:11px;color:var(-
 td.fehl{white-space:nowrap}
 .cxtag{cursor:pointer;text-align:left}
 .cxrow{opacity:.85;background:var(--mid-bg)}
+.cxChoice{display:grid;gap:8px;margin-top:8px}
 </style>
 </head>
 <body class="locked">
@@ -802,18 +803,21 @@ function dialogCancel(gid, key, edit){
   $("#layer").innerHTML=`<div class="overlay"><form class="dialog" id="dlgCx">
     <h2>${edit?"Grund für den Ausfall":"Stunde fällt aus"}</h2>
     <p class="hint"><b>${esc(glabel(gid))}</b> · ${WDL[parseD(b.date).getDay()]}, ${fmtDate(b.date)} · ${slotLabel(b)}${b.room?" · Raum "+esc(b.room):""}</p>
-    ${!edit&&e.topic?`<div class="notice"><span>Das Thema <b>„${esc(e.topic)}“</b> und die folgenden Einträge rücken wie gewohnt eine Stunde nach hinten.</span></div>`:!edit&&moved?`<p class="hint">Die geplanten Einträge der folgenden Stunden rücken eine Stunde nach hinten.</p>`:""}
     <label class="field">Grund für den Ausfall <span class="hint">(optional – damit später nachvollziehbar ist, warum die Stunde ausfiel)</span><input id="cxR" value="${esc(e.reason||"")}" placeholder="z. B. Krankheit, Fortbildung, Wandertag" autocomplete="off"></label>
     <div class="chips">${CX_REASONS.map(r=>`<button type="button" class="tag" data-cxr="${esc(r)}">${esc(r)}</button>`).join("")}</div>
-    <div class="actions"><button type="button" class="btn" data-act="closeDlg">Abbrechen</button><span class="spacer"></span>
-      ${edit?"":`<button type="button" class="btn" id="cxNo">Ohne Grund</button>`}<button class="btn primary">${edit?"Speichern":"Ausfallen lassen"}</button></div></form></div>`;
+    ${edit?"":`<div class="cxChoice"><b>Was passiert mit der Unterrichtsplanung?</b>
+      <button type="button" class="pickrow" id="cxShift"><span><b>Planung um eine Stunde verschieben</b><br><span class="hint">${e.topic?`Das Thema „${esc(e.topic)}“ und alle folgenden Einträge rücken eine Stunde nach hinten.`:moved?`Die geplanten Einträge ab dieser Stunde (${moved}) rücken eine Stunde nach hinten.`:"Es ist noch nichts geplant – es verschiebt sich nichts Sichtbares."}</span></span></button>
+      <button type="button" class="pickrow" id="cxOnly"><span><b>Nur ausfallen lassen</b><br><span class="hint">Die Planung bleibt, wie sie ist.${hasPlan(e)?" Die Einträge dieser Stunde bleiben gespeichert und erscheinen wieder, falls sie doch stattfindet.":""}</span></span></button></div>`}
+    <div class="actions"><button type="button" class="btn" data-act="closeDlg">Abbrechen</button><span class="spacer"></span>${edit?`<button class="btn primary">Speichern</button>`:""}</div></form></div>`;
   $("#cxR").focus();
   $$("[data-cxr]").forEach(x=>x.onclick=()=>{ $("#cxR").value=x.dataset.cxr; $("#cxR").focus(); });
-  const go=reason=>{ if(!edit) shiftPlan(gid, key, true); const pl=planOf(gid); pl[key] ||= {cancelled:true};
+  const go=shift=>{ const reason=$("#cxR").value.trim(), pl=planOf(gid);
+    if(!edit){ if(shift) shiftPlan(gid, key, true); else pl[key]={...(pl[key]||{}), cancelled:true, noShift:true}; }
+    pl[key] ||= {cancelled:true};
     if(reason) pl[key].reason=reason; else delete pl[key].reason; saveBag("plan.",gid); closeDialog(); render();
-    toast(edit?"Grund gespeichert":"Stunde fällt aus"+(reason?` (${reason})`:"")+(moved?" – Planung verschoben":"")); };
-  if(!edit) $("#cxNo").onclick=()=>go("");
-  $("#dlgCx").onsubmit=ev=>{ ev.preventDefault(); go($("#cxR").value.trim()); };
+    toast(edit?"Grund gespeichert":"Stunde fällt aus"+(reason?` (${reason})`:"")+(shift?" – Planung verschoben":" – Planung unverändert")); };
+  if(edit) $("#dlgCx").onsubmit=ev=>{ ev.preventDefault(); go(false); };
+  else { $("#cxShift").onclick=()=>go(true); $("#cxOnly").onclick=()=>go(false); $("#dlgCx").onsubmit=ev=>ev.preventDefault(); }
 }
 
 /* ---------- Klassenbuch: Navigation, gehaltene Stunden, Nachträge ---------- */
@@ -961,13 +965,14 @@ function dialogLessonEdit(gid, o){
       <label class="check"><input type="checkbox" id="lgDay" ${st.day?"checked":""}> Abwesende für den <b>ganzen Tag</b> eintragen (alle deine Stunden mit ${esc(k.name)} am ${fmtDate(st.date)})</label>
       ${l&&n?`<p class="hint">Die ${n} Beiträge aus dem Unterricht bleiben unverändert.</p>`:""}
       <p class="err" id="lgErr"></p>
-      <div class="actions">${l?`<button type="button" class="btn danger" id="lgDel">Löschen</button>`:""}<span class="spacer"></span>
+      <div class="actions">${l?`<button type="button" class="btn danger" id="lgDel">Löschen</button>`:""}${!l&&b&&!isCancelled(b)?`<button type="button" class="btn" id="lgCx">Stunde ist ausgefallen …</button>`:""}<span class="spacer"></span>
         <button type="button" class="btn" data-act="closeDlg">Abbrechen</button><button class="btn primary">Speichern</button></div>
     </form></div>`;
     $("#lgTopic").oninput=e=>{ st.topic=e.target.value; };
     $("#lgDate").onchange=e=>{ if(!e.target.value) return; st.date=e.target.value; st.key=null; if(!l && st.topic===null){} draw(); };
     $("#lgKey").onchange=e=>{ st.key=e.target.value; draw(); };
     $("#lgDay").onchange=e=>{ st.day=e.target.checked; };
+    if($("#lgCx")) $("#lgCx").onclick=()=>dialogCancel(gid, b.key, false);
     $$("[data-att]").forEach(btn=>btn.onclick=()=>{ const s=btn.dataset.att;
       if(st.abs.has(s)){ st.abs.delete(s); st.late.add(s); } else if(st.late.has(s)) st.late.delete(s); else st.abs.add(s);
       btn.className="att "+attState(s); btn.innerHTML=attHTML(s); });
@@ -1811,7 +1816,7 @@ function terminHits(t){ const out=[], f=toMin(t.time||"00:00"), u=toMin(t.timeTo
   for(let d=parseD(t.date); iso(d)<=tEnd(t); d=addDays(d,1)) blocksFor(iso(d)).forEach(b=>{ if(t.gid && b.gid!==t.gid) return; if(toMin(b.from)<u && toMin(b.to)>f) out.push(b); });
   return out; }
 function applyTerminCancel(t){ t.cancelled=[]; if(!t.cancel) return; terminHits(t).forEach(b=>{ if(!isCancelled(b)){ shiftPlan(b.gid, b.key, true, t.title); t.cancelled.push({gid:b.gid, key:b.key}); } }); }
-function undoTerminCancel(t){ (t.cancelled||[]).slice().reverse().forEach(x=>{ if(planOf(x.gid)[x.key]?.cancelled) shiftPlan(x.gid, x.key, false); }); t.cancelled=[]; }
+function undoTerminCancel(t){ (t.cancelled||[]).slice().reverse().forEach(x=>{ const e=planOf(x.gid)[x.key]; if(e?.cancelled){ if(e.noShift){ delete e.cancelled; delete e.reason; delete e.noShift; if(!hasPlan(e)) delete planOf(x.gid)[x.key]; saveBag("plan.",x.gid); } else shiftPlan(x.gid, x.key, false); } }); t.cancelled=[]; }
 const tTime = t => t.time ? `${t.time}${t.timeTo?"–"+t.timeTo:""} Uhr` : "ganztägig";
 const tDate = t => `${WD[parseD(t.date).getDay()]} ${fmtDate(t.date)}${t.to && t.to>t.date?` – ${WD[parseD(t.to).getDay()]} ${fmtDate(t.to)}`:""}`;
 function termineCardHTML(){
@@ -2818,7 +2823,9 @@ document.addEventListener("click", e=>{
     case "examCancel": state.examEdit=null; render(); return;
     case "examDel": { if(state.pendingDel!==d.id){ state.pendingDel=d.id; render(); return; } state.pendingDel=null; state.bags.exams=examsAll().filter(e=>e.id!==d.id); saveBag("exams",""); if(state.examEdit===d.id) state.examEdit=null; render(); toast("Arbeit gelöscht"); return; }
     case "cancel": return dialogCancel(state.cur.gid, d.key, false);
-    case "uncancel": shiftPlan(state.cur.gid, d.key, false); render(); toast(d.act==="cancel"?"Stunde fällt aus – Planung verschoben":"Stunde findet statt – Planung zurückgeschoben"); return;
+    case "uncancel": { const gid=state.cur.gid, pl=planOf(gid), x=pl[d.key];
+      if(x?.noShift){ delete x.cancelled; delete x.reason; delete x.noShift; if(!hasPlan(x)) delete pl[d.key]; saveBag("plan.",gid); render(); toast("Stunde findet statt"); return; }
+      shiftPlan(gid, d.key, false); render(); toast("Stunde findet statt – Planung zurückgeschoben"); return; }
     case "orphanDel": delete planOf(state.cur.gid)[d.key]; saveBag("plan.",state.cur.gid); render(); return;
     case "orphanSort": { const gid=state.cur.gid, pl=planOf(gid), all=groupBlocks(gid,c.start,c.end), keys=new Set(all.map(b=>b.key));
       const orph=Object.keys(pl).filter(k=>!keys.has(k) && hasPlan(pl[k])).sort(); let n=0;
