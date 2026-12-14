@@ -359,6 +359,35 @@ table.gbook tfoot small{display:block;font-weight:500;font-size:11px;color:var(-
 .adminTxt summary{cursor:pointer;font-weight:600}
 .pdfOpts{display:grid;gap:6px;margin:6px 0 10px}
 .pdfOpts b{margin-top:6px}
+/* v17: Klassenbuch */
+.subbar{border-top:1px solid var(--line);background:var(--bg)}
+.subbar .subrow{padding-block:8px}
+.subbar .gdot{width:12px;height:12px;border-radius:50%;flex:none}
+.subbar #grpSel{font-weight:700;max-width:230px}
+.subbar #roomSel{max-width:150px}
+.subbar .subtabs{flex:1 1 420px}
+.subbar .subtabs button{flex:1;padding:8px 6px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:14px}
+.tile{display:grid;gap:6px;align-content:start;text-align:left;min-height:118px;border:1px solid var(--line);border-top:8px solid var(--c);border-radius:14px;background:var(--surface);padding:14px 16px;cursor:pointer;color:var(--ink)}
+.tile:active{transform:scale(.99)}
+.tile .tt{font-size:20px;font-weight:800}
+.tile .nowtxt{color:var(--plus)}
+.tile .chips{display:flex;flex-wrap:wrap;gap:6px}
+.tag.bad{background:var(--minus-bg);color:var(--minus);border-color:transparent}
+.missrow{border-left:6px solid var(--c)}
+.logrow{align-items:flex-start}
+.logrow .ld{min-width:130px}
+.logrow .lt{flex:1 1 300px}
+.absTxt{color:var(--minus)} .lateTxt{color:var(--mid)}
+.attgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:4px 0 6px}
+.att{display:grid;gap:2px;text-align:left;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:8px 10px;font-weight:700;color:var(--ink);cursor:pointer}
+.att span{font-size:12px;font-weight:600;color:var(--plus)}
+.att.abs{background:var(--minus-bg);border-color:var(--minus)} .att.abs span{color:var(--minus)}
+.att.late{background:var(--mid-bg);border-color:var(--mid)} .att.late span{color:var(--mid)}
+.seat.late{box-shadow:inset 0 0 0 3px var(--mid)}
+.seat .lateMark{margin-right:4px}
+.lc.late{border-color:var(--mid)}
+td.fehl{white-space:nowrap}
 </style>
 </head>
 <body class="locked">
@@ -367,24 +396,17 @@ table.gbook tfoot small{display:block;font-weight:500;font-size:11px;color:var(-
 <header class="top wrap">
   <div class="bar">
     <div class="brand">Mitarbeit<small id="saveState">Wird geladen …</small></div>
-    <div class="tabs" role="group" aria-label="Ansicht">
+    <div class="tabs" role="group" aria-label="Bereich">
       <button id="tabToday" aria-pressed="true">Heute</button>
-      <button id="tabLesson" aria-pressed="false">Unterricht</button>
-      <button id="tabPlan" aria-pressed="false">Planung</button>
-      <button id="tabEdit" aria-pressed="false">Sitzplan</button>
-      <button id="tabStats" aria-pressed="false">Mitarbeit</button>
-      <button id="tabGrades" aria-pressed="false">Noten</button>
-      <button id="tabExams" aria-pressed="false">Arbeiten</button>
+      <button id="tabExams" aria-pressed="false">Klassenarbeiten</button>
+      <button id="tabBook" aria-pressed="false">Klassenbuch</button>
     </div>
     <div class="spacer"></div>
-    <div id="ctxBox">
-      <select class="cls" id="grpSel" aria-label="Lerngruppe wählen"></select>
-      <select class="cls" id="roomSel" aria-label="Raum wählen"></select>
-    </div>
     <button class="btn" id="setBtn" aria-pressed="false">Schuljahr</button>
     <button class="btn" id="backupBtn">Sicherung</button>
     <button class="btn" id="lockBtn" title="Sofort sperren" aria-label="Sperren">🔒</button>
   </div>
+  <div id="subbar" class="subbar" hidden></div>
 </header>
 
 <main class="wrap" id="app"></main>
@@ -706,7 +728,7 @@ function avgFmt(vals, ob){ const v=vals.filter(x=>x!=null); if(!v.length) return
 function inHalf(ds, h){ const c=state.cfg; if(!c.half) return h===1; return h===1 ? ds<c.half : ds>=c.half; }
 
 /* ---------- Rendering ---------- */
-const TABS={today:"tabToday",lesson:"tabLesson",plan:"tabPlan",edit:"tabEdit",stats:"tabStats",grades:"tabGrades",exams:"tabExams"};
+const TABS={today:"tabToday",exams:"tabExams",book:"tabBook"};
 function render(){
   if(!state.ready) return;
   if(state.cur && !activeGroups().some(g=>g.id===state.cur.gid)) state.cur=null;
@@ -715,24 +737,18 @@ function render(){
   if(state.view==="setup") return renderSetup(app);
   if(state.view==="newyear") return renderNewYear(app);
   if(state.view==="archive") return renderArchive(app);
-  if(state.view!=="today" && state.view!=="exams" && !state.cur){
-    app.innerHTML=`<div class="empty-state"><h2>Keine Lerngruppe gewählt</h2><p class="hint">Wähle oben eine Lerngruppe oder öffne eine Stunde unter „Heute“.</p><button class="btn primary" data-act="goToday">Zu „Heute“</button></div>`;
-  } else ({today:renderToday, lesson:renderLesson, plan:renderPlan, edit:renderEdit, stats:renderStats, grades:renderGrades, exams:renderExams})[state.view](app);
+  if(GVIEWS.includes(state.view) && !state.cur){ state.view="book"; renderHeader(); }
+  ({today:renderToday, book:renderBook, log:renderLog, lesson:renderLesson, plan:renderPlan, edit:renderEdit, stats:renderStats, grades:renderGrades, exams:renderExams})[state.view](app);
   const n=noticeHTML(); if(n) app.insertAdjacentHTML("afterbegin", n);
   if(state.view==="lesson") setTimeout(startCheck, 0);
 }
 function renderHeader(){
   document.body.classList.toggle("setup", state.view==="setup" && !state.cfg.setupDone);
-  const map=TABS;
-  Object.entries(map).forEach(([v,id])=>$("#"+id).setAttribute("aria-pressed", String(state.view===v)));
+  $("#tabToday").setAttribute("aria-pressed", String(state.view==="today"));
+  $("#tabExams").setAttribute("aria-pressed", String(state.view==="exams"));
+  $("#tabBook").setAttribute("aria-pressed", String(state.view==="book" || inGroupView()));
   $("#setBtn").setAttribute("aria-pressed", String(["setup","newyear","archive"].includes(state.view)));
-  const gs=activeGroups(), sel=$("#grpSel"), cur=state.cur;
-  sel.innerHTML=(cur?"":`<option value="" selected>Lerngruppe wählen</option>`) + gs.map(g=>`<option value="${g.id}" ${cur?.gid===g.id?"selected":""}>${esc(glabel(g.id))}</option>`).join("");
-  sel.disabled=!gs.length;
-  const rs=$("#roomSel"), rooms=cur?roomsOf(cur.gid):[];
-  if(cur && !rooms.includes(cur.room)) rooms.push(cur.room);
-  rs.innerHTML=rooms.length ? rooms.map(r=>`<option value="${esc(r)}" ${cur?.room===r?"selected":""}>${r?"Raum "+esc(r):"ohne Raum"}</option>`).join("") : `<option>Raum</option>`;
-  rs.disabled=rooms.length<2;
+  renderSubbar();
 }
 function noticeHTML(){
   let h="";
@@ -765,12 +781,182 @@ function renderToday(app){
     <div class="lessonbar"><div><div class="h1">${WDL[d.getDay()]}, ${fmtDate(ds)}</div>
       <div class="status">Schuljahr ${esc(state.cfg.name)}${wk?` · <b>${wk}-Woche</b>`:""}${info.type!=="school"?` · <b>${esc(info.name)}</b>`:""}</div></div></div>
     <section class="card"><h2>Heute</h2>${blocks.length?`<div class="list">${blocks.map(b=>blk(b,true)).join("")}</div>`:`<p class="hint">${info.type==="school"?"Heute steht laut Stundenplan kein Unterricht an.":`Heute kein Unterricht: ${esc(info.name)}.`}</p>`}</section>
+    ${missingCardHTML()}
     ${termineCardHTML()}
     ${todosCardHTML()}
     ${next?`<section class="card"><h2>Nächster Unterrichtstag: ${WDL[parseD(next.ds).getDay()]}, ${fmtDate(next.ds)}${state.cfg.ab.on?` · ${weekAB(next.ds)}-Woche`:""}</h2><div class="list">${next.b.map(b=>blk(b,false)).join("")}</div></section>`:""}
     ${(()=>{ const l=activeGroups().flatMap(g=>activeChecks(g.id).map(cl=>[g,cl])); return l.length?`<section class="card"><h2>Offene Checklisten</h2><div class="chips">${l.map(([g,cl])=>`<span class="ckitem"><span class="hint">${esc(glabel(g.id))}</span>${ckChip(g.id,cl,ds,true)}</span>`).join("")}</div></section>`:""; })()}
     ${soon.length?`<section class="card"><h2>Anstehende Arbeiten</h2><div class="chips">${soon.map(e=>`<span class="tag ${e.announced?"":"warn"}">${WD[parseD(e.date).getDay()]} ${fmtDate(e.date).slice(0,6)} · ${esc(glabel(e.gid))} · ${esc(e.kind)} (${inDays(daysUntil(e.date))})${e.announced?" · Themen ✓":""}</span>`).join("")}</div></section>`:""}
     ${missing.length?`<section class="card"><h2>Mündliche Noten ${monthName(month)}</h2><p class="hint">Noch nicht eingetragen. Die App fragt am Ende der nächsten Stunde der Lerngruppe danach.</p><div class="chips">${missing.map(g=>`<button class="tag warn" data-opengrades="${g.id}">${esc(glabel(g.id))}</button>`).join("")}</div></section>`:""}`;
+}
+
+/* ---------- Klassenbuch: Navigation, gehaltene Stunden, Nachträge ---------- */
+const GVIEWS=["log","lesson","plan","edit","stats","grades"];
+const SUBTABS=[["log","Unterricht"],["plan","Planung"],["edit","Sitzplan"],["stats","Mitarbeit"],["grades","Noten"]];
+const inGroupView = () => GVIEWS.includes(state.view) && !!state.cur;
+const startViewFor = gid => { const a=activeBlock(); return a && a.gid===gid ? "lesson" : "grades"; };
+function openGroup(gid){ const a=activeBlock(); if(a && a.gid===gid) return openCtx(gid, a.room, "lesson"); openCtx(gid, preferredRoom(gid), "grades"); }
+
+const skipOf = gid => bag("lskip.", gid, []);             // ["datum|blockKey"] – bewusst nicht erfasst
+const dayAbsOf = cid => bag("absday.", cid, {});          // {datum:[sids]} – ganztägig abwesend
+/* Welche Stunden eines Tages sind schon erfasst? (alte Einträge ohne key werden über die Stundenbezeichnung oder der Reihe nach zugeordnet) */
+function recordedKeys(gid, ds){
+  const bs=blocksFor(ds).filter(b=>b.gid===gid), ls=lessonsOf(gid).filter(l=>l.date===ds), done=new Set(); let loose=0;
+  ls.forEach(l=>{ if(l.key) done.add(l.key); else { const b=l.slot && bs.find(b=>slotLabel(b)===l.slot && !done.has(b.key)); if(b) done.add(b.key); else loose++; } });
+  bs.forEach(b=>{ if(loose>0 && !done.has(b.key)){ done.add(b.key); loose--; } });
+  return done;
+}
+function missingBlocks(gid){
+  const out=[], t=today(), now=nowMin(), c=state.cfg;
+  for(let i=14;i>=0;i--){ const ds=iso(addDays(new Date(),-i)); if(ds<c.start || ds>c.end) continue;
+    const per={};
+    blocksFor(ds).forEach(b=>{ if((gid && b.gid!==gid) || !G(b.gid)?.active || isCancelled(b)) return;
+      if(ds===t && toMin(b.to)>now) return;
+      if(skipOf(b.gid).includes(ds+"|"+b.key)) return;
+      if((per[b.gid] ||= recordedKeys(b.gid, ds)).has(b.key)) return;
+      out.push(b); }); }
+  return out;
+}
+const missRow = b => `<div class="li missrow" style="--c:${subjColor(b.gid)}"><span><b>${WD[parseD(b.date).getDay()]} ${fmtDate(b.date)}</b> · ${slotLabel(b)} · ${b.from}–${b.to}</span>
+  <span><b>${esc(glabel(b.gid))}</b>${b.room?` · Raum ${esc(b.room)}`:""}</span><span class="spacer"></span>
+  <button class="btn small primary" data-lnach="${b.gid}|${b.date}|${b.key}">Nachtragen</button><button class="btn small" data-lskip="${b.gid}|${b.date}|${b.key}">Nicht erfassen</button></div>`;
+function missingCardHTML(){
+  const m=missingBlocks(null); if(!m.length) return "";
+  return `<section class="card"><h2>Nicht erfasste Stunden <span class="tag warn">${m.length}</span></h2>
+    <p class="hint">Vergangene Stunden der letzten 14 Tage laut Stundenplan, zu denen noch nichts gespeichert ist. „Nicht erfassen“ blendet eine Stunde aus (z. B. wenn sie nicht stattfand).</p>
+    <div class="list">${m.slice().reverse().map(missRow).join("")}</div></section>`;
+}
+
+/* Kopfzeile: Unterreiter der Lerngruppe */
+function renderSubbar(){
+  const sb=$("#subbar"); if(!sb) return;
+  if(!inGroupView()){ sb.hidden=true; sb.innerHTML=""; return; }
+  const cur=state.cur, gs=activeGroups(), rooms=roomsOf(cur.gid); if(!rooms.includes(cur.room)) rooms.push(cur.room);
+  const showRoom=["lesson","edit"].includes(state.view) && rooms.length>1;
+  sb.hidden=false;
+  sb.innerHTML=`<div class="bar subrow">
+    <button class="btn small" data-act="toBook">‹ Klassenbuch</button>
+    <span class="gdot" style="background:${subjColor(cur.gid)}"></span>
+    <select class="cls" id="grpSel" aria-label="Lerngruppe wechseln">${gs.map(g=>`<option value="${g.id}" ${cur.gid===g.id?"selected":""}>${esc(glabel(g.id))}</option>`).join("")}</select>
+    ${showRoom?`<select class="cls" id="roomSel" aria-label="Raum wählen">${rooms.map(r=>`<option value="${esc(r)}" ${cur.room===r?"selected":""}>${r?"Raum "+esc(r):"ohne Raum"}</option>`).join("")}</select>`:""}
+    <div class="tabs subtabs" role="group" aria-label="Bereich der Lerngruppe">${SUBTABS.map(([v,l])=>`<button data-sub="${v}" aria-pressed="${state.view===v || (v==="log" && state.view==="lesson")}">${l}</button>`).join("")}</div>
+  </div>`;
+}
+
+/* Klassenbuch: Kacheln der Lerngruppen */
+function renderBook(app){
+  const gs=activeGroups(), act=activeBlock(), month=monthOf(today()), inTT=new Set(groupsInTimetable().map(g=>g.id)), t=today();
+  const tiles=gs.map(g=>{
+    const now=act && act.gid===g.id, nb=now?null:nextBlock(g.id,{date:t, min:nowMin()}), miss=missingBlocks(g.id).length;
+    const ckD=activeChecks(g.id).filter(ckDue).length, k=klassOf(g.id), vhN=vhOf(g.id).filter(v=>vhNow(v) && k?.students[v.sid]).length;
+    return `<button class="tile" data-book="${g.id}" style="--c:${subjColor(g.id)}">
+      <span class="tt">${esc(glabel(g.id))}</span>
+      <span class="hint">${now?`<b class="nowtxt">läuft jetzt</b> · ${slotLabel(act)}${act.room?" · Raum "+esc(act.room):""}`:nb?`nächste Stunde: ${WD[parseD(nb.date).getDay()]} ${fmtDate(nb.date).slice(0,6)} · ${slotLabel(nb)}`:"keine weitere Stunde im Schuljahr"}</span>
+      <span class="chips">${miss?`<span class="tag warn">${miss} Std. nicht erfasst</span>`:""}${inTT.has(g.id)&&!gradedIn(g.id,month)?`<span class="tag warn">Monatsnote offen</span>`:""}${ckD?`<span class="tag bad">☑ ${ckD} Checkliste${ckD>1?"n":""} fällig</span>`:""}${vhN?`<span class="tag warn">⚠️ ${vhN} Vorhaben</span>`:""}</span>
+    </button>`; }).join("");
+  app.innerHTML=`<div class="lessonbar"><div><div class="h1">Klassenbuch</div>
+      <div class="status">Lerngruppe antippen – öffnet die Noten, während ihrer Stunde den Unterricht.</div></div></div>
+    ${gs.length?`<div class="tiles">${tiles}</div>`:`<div class="empty-state"><h2>Noch keine Lerngruppen</h2><p class="hint">Lege unter „Schuljahr“ Klassen und Fächer an.</p></div>`}`;
+}
+
+/* Unterricht: aktuelle/nächste Stunde + gehaltene Stunden */
+function lessonSort(a,b){ return (b.date+(b.slot||"")+b.savedAt).localeCompare(a.date+(a.slot||"")+a.savedAt); }
+function renderLog(app){
+  const gid=state.cur.gid, k=klassOf(gid), p=P(), act=activeBlock(), isAct=act && act.gid===gid && act.room===p.room;
+  const running=planCount(p)>0 || Object.keys(p.absent||{}).length || Object.keys(p.late||{}).length;
+  const miss=missingBlocks(gid), ls=lessonsOf(gid).slice().sort(lessonSort);
+  const nm=(sids,l)=>sids.map(s=>esc(k.students[s] || l.names?.[s] || "?")).join(", ");
+  app.innerHTML=`
+    <div class="lessonbar">
+      <div><div class="h1" style="border-left:6px solid ${subjColor(gid)};padding-left:10px">${esc(glabel(gid))} · Unterricht</div>
+        <div class="status">${isAct?`<b>Jetzt:</b> ${slotLabel(act)} · ${act.from}–${act.to}${act.room?" · Raum "+esc(act.room):""}`:`${ls.length} gehaltene Stunde${ls.length===1?"":"n"} erfasst`}</div></div>
+      <div class="spacer"></div>
+      <button class="btn primary ${isAct&&!running?"pulse":""}" data-act="startLesson">${running?`Stunde fortsetzen (${planCount(p)} Beiträge)`:"Stunde starten"}</button>
+    </div>
+    ${lessonStrip(p, k, act, isAct)}
+    ${miss.length?`<section class="card"><h2>Nicht erfasste Stunden <span class="tag warn">${miss.length}</span></h2><div class="list">${miss.slice().reverse().map(missRow).join("")}</div></section>`:""}
+    <section class="card"><div class="row" style="align-items:center"><h2 style="margin:0">Gehaltene Stunden</h2><span class="spacer"></span><button class="btn" data-act="lessonAdd">+ Stunde nachtragen</button></div>
+      <div class="list">${ls.map(l=>{ const n=Object.values(l.counts||{}).reduce((a,v)=>a+(v.p||0)+(v.o||0)+(v.m||0),0), ab=(l.absent||[]), lt=(l.late||[]);
+        return `<div class="li logrow"><span class="ld"><b>${WD[parseD(l.date).getDay()]} ${fmtDate(l.date)}</b><br><span class="hint">${esc(l.slot||"")}${l.room?(l.slot?" · ":"")+"Raum "+esc(l.room):""}</span></span>
+          <span class="lt"><b>${esc(l.topic||"ohne Thema")}</b><br><span class="hint">${ab.length?`<span class="absTxt">abwesend: ${nm(ab,l)}</span>`:"alle anwesend"}${lt.length?` · <span class="lateTxt">⏱ verspätet: ${nm(lt,l)}</span>`:""}${n?` · ${n} Beiträge`:""}${l.nachtrag?" · nachgetragen":""}</span></span>
+          <span class="spacer"></span><button class="btn small" data-ledit="${l.id}">Bearbeiten</button><button class="btn small danger" data-dellesson="${l.id}">${state.pendingDel===l.id?"Sicher?":"Löschen"}</button></div>`; }).join("") || `<p class="hint">Noch keine Stunde erfasst. Im Unterricht auf „Stunde abschließen“ tippen oder eine Stunde nachtragen.</p>`}</div>
+    </section>`;
+}
+
+/* ganztägig abwesend: in alle erfassten Stunden der Klasse an diesem Tag übernehmen und für spätere Stunden merken */
+function applyDayAbsent(cid, ds, sids, exceptId){
+  if(!sids.length) return 0;
+  const m=dayAbsOf(cid); m[ds]=[...new Set([...(m[ds]||[]), ...sids])]; saveBag("absday.", cid);
+  let n=0;
+  activeGroups().filter(g=>g.classId===cid).forEach(g=>{ let ch=false;
+    lessonsOf(g.id).forEach(l=>{ if(l.date!==ds || l.id===exceptId) return; const a=new Set(l.absent||[]);
+      sids.forEach(s=>{ if(!a.has(s)){ a.add(s); ch=true; n++; } }); l.absent=[...a]; l.late=(l.late||[]).filter(s=>!a.has(s));
+      const k=state.classes[cid]; l.names ||= {}; sids.forEach(s=>{ if(k?.students[s]) l.names[s]=k.students[s]; }); });
+    if(ch) saveLessons(g.id); });
+  return n;
+}
+/* im laufenden Unterricht: ganztägig Abwesende vorbelegen (einmal je Stunde) */
+function applyDayToPlan(p){
+  const ds=today(), a=activeBlock(), tag=ds+"|"+(a&&a.gid===p.gid?a.key:"");
+  if(p.dayAbs===tag) return; p.dayAbs=tag;
+  const k=klassOf(p.gid), sids=(dayAbsOf(G(p.gid).classId)[ds]||[]).filter(s=>k.students[s]);
+  if(!sids.length) return; p.absent ||= {}; sids.forEach(s=>{ p.absent[s]=true; if(p.late) delete p.late[s]; }); persist();
+}
+
+/* Stunde nachtragen / bearbeiten */
+function dialogLessonEdit(gid, o){
+  const k=klassOf(gid), cid=G(gid).classId, l=o.id?lessonsOf(gid).find(x=>x.id===o.id):null; if(o.id && !l) return;
+  const st={date:l?.date||o.date||today(), key:l?(l.key||""):(o.key||null), abs:new Set(l?.absent||[]), late:new Set(l?.late||[]), topic:l?l.topic:null, day:false};
+  if(!l) (dayAbsOf(cid)[st.date]||[]).forEach(s=>{ if(k.students[s]) st.abs.add(s); });
+  if(l && !l.key && l.slot){ const b=blocksFor(l.date).find(b=>b.gid===gid && slotLabel(b)===l.slot); if(b) st.key=b.key; }
+  const studs=Object.entries(k.students).sort((a,b)=>byName(a[1],b[1])), n=l?Object.values(l.counts||{}).reduce((a,v)=>a+(v.p||0)+(v.o||0)+(v.m||0),0):0;
+  const attState = sid => st.abs.has(sid)?"abs":st.late.has(sid)?"late":"";
+  const attHTML = sid => { const s=attState(sid); return `${esc(k.students[sid])}<span>${s==="abs"?"abwesend":s==="late"?"⏱ verspätet":"anwesend"}</span>`; };
+  function draw(){
+    const bs=blocksFor(st.date).filter(b=>b.gid===gid);
+    if(st.key===null || (st.key && !bs.some(b=>b.key===st.key))){ const done=recordedKeys(gid, st.date); st.key=(bs.find(b=>!done.has(b.key)&&!isCancelled(b))||bs[0])?.key||""; }
+    const b=bs.find(x=>x.key===st.key), topic=st.topic ?? (b?(planOf(gid)[b.key]?.topic||""):"");
+    $("#layer").innerHTML=`<div class="overlay"><form class="dialog wide" id="dlgLog">
+      <h2>${l?"Stunde bearbeiten":"Stunde nachtragen"} · ${esc(glabel(gid))}</h2>
+      <div class="row">
+        <label class="field">Datum<input type="date" id="lgDate" value="${st.date}" min="${state.cfg.start}" max="${today()}" required></label>
+        <label class="field" style="flex:1;min-width:260px">Stunde<select id="lgKey">${bs.map(x=>`<option value="${x.key}" ${x.key===st.key?"selected":""}>${slotLabel(x)} · ${x.from}–${x.to}${x.room?" · Raum "+esc(x.room):""}${isCancelled(x)?" (fällt aus)":""}</option>`).join("")}
+          <option value="" ${st.key?"":"selected"}>Außerhalb des Stundenplans (z. B. Vertretung)</option></select></label>
+      </div>
+      <label class="field">Thema<input id="lgTopic" value="${esc(topic)}" placeholder="Thema der Stunde"></label>
+      <div class="field">Anwesenheit <span class="hint">· Name antippen: anwesend → abwesend → verspätet</span></div>
+      <div class="attgrid">${studs.map(([sid])=>`<button type="button" class="att ${attState(sid)}" data-att="${sid}">${attHTML(sid)}</button>`).join("")||`<p class="hint">Die Klasse hat noch keine Schüler.</p>`}</div>
+      <label class="check"><input type="checkbox" id="lgDay" ${st.day?"checked":""}> Abwesende für den <b>ganzen Tag</b> eintragen (alle deine Stunden mit ${esc(k.name)} am ${fmtDate(st.date)})</label>
+      ${l&&n?`<p class="hint">Die ${n} Beiträge aus dem Unterricht bleiben unverändert.</p>`:""}
+      <p class="err" id="lgErr"></p>
+      <div class="actions">${l?`<button type="button" class="btn danger" id="lgDel">Löschen</button>`:""}<span class="spacer"></span>
+        <button type="button" class="btn" data-act="closeDlg">Abbrechen</button><button class="btn primary">Speichern</button></div>
+    </form></div>`;
+    $("#lgTopic").oninput=e=>{ st.topic=e.target.value; };
+    $("#lgDate").onchange=e=>{ if(!e.target.value) return; st.date=e.target.value; st.key=null; if(!l && st.topic===null){} draw(); };
+    $("#lgKey").onchange=e=>{ st.key=e.target.value; draw(); };
+    $("#lgDay").onchange=e=>{ st.day=e.target.checked; };
+    $$("[data-att]").forEach(btn=>btn.onclick=()=>{ const s=btn.dataset.att;
+      if(st.abs.has(s)){ st.abs.delete(s); st.late.add(s); } else if(st.late.has(s)) st.late.delete(s); else st.abs.add(s);
+      btn.className="att "+attState(s); btn.innerHTML=attHTML(s); });
+    if(l){ let armed=false; $("#lgDel").onclick=e=>{ if(!armed){ armed=true; e.target.textContent="Wirklich löschen?"; return; }
+      state.lessons[gid]=lessonsOf(gid).filter(x=>x.id!==l.id); saveLessons(gid); closeDialog(); render(); toast("Stunde gelöscht"); }; }
+    $("#dlgLog").onsubmit=e=>{ e.preventDefault();
+      if(st.date>today()){ $("#lgErr").textContent="Nachtragen geht nur für heute oder vergangene Tage."; return; }
+      if(st.key && lessonsOf(gid).some(x=>x!==l && x.date===st.date && (x.key===st.key || (!x.key && x.slot && b && x.slot===slotLabel(b))))){ $("#lgErr").textContent="Für diese Stunde gibt es schon einen Eintrag – bitte diesen bearbeiten."; return; }
+      const rec=l || {id:uid8("l"), gid, counts:{}, names:{}, savedAt:new Date().toISOString(), nachtrag:true};
+      const tp=($("#lgTopic").value||"").trim();
+      rec.date=st.date; rec.key=st.key||""; rec.slot=b?slotLabel(b):(l&&!st.key?l.slot||"":""); rec.room=b?b.room:(l?l.room:(state.cur?.room||""));
+      rec.topic=tp; rec.absent=[...st.abs]; rec.late=[...st.late].filter(s=>!st.abs.has(s));
+      rec.names=Object.assign({}, rec.names||{}, k.students);
+      if(!l) lessonsOf(gid).push(rec);
+      saveLessons(gid);
+      if(b && tp && tp!==(planOf(gid)[b.key]?.topic||"")){ entryFor(gid,b.key).topic=tp; saveBag("plan.",gid); }
+      const more=st.day ? applyDayAbsent(cid, st.date, rec.absent, rec.id) : 0;
+      closeDialog(); render(); toast((l?"Stunde gespeichert":"Stunde nachgetragen")+(st.day&&rec.absent.length?" · ganzer Tag vermerkt"+(more?` (${more}× in weiteren Stunden)`:""):""));
+    };
+  }
+  draw();
 }
 
 /* ---------- Vornamen-Anzeige ---------- */
@@ -893,18 +1079,14 @@ function seatGridHTML(p, k, mode){
     if(mode==="check" && sid && k.students[sid]){ const cl=state.ckCl, inL=cl.sids.includes(sid), on=!!cl.done[sid];
       h+=`<button class="seat ckseat ${on?"on":""} ${inL?"":"off"}" data-ckseat="${sid}" ${inL?"":"disabled"}><span class="nm">${nameStar(p.gid,sid,N[sid])}</span><span class="ckmark">${inL?(on?"✓":"○"):"nicht in der Liste"}</span></button>`; continue; }
     if(!sid || !k.students[sid]){ h+=`<div class="seat empty" aria-hidden="true"></div>`; continue; }
-    const v=p.current[sid]||{}, abs=p.absent?.[sid];
-    h+=`<div class="seat ${abs?"absent":""} ${vhSeatClass(p.gid,sid)}" data-sid="${sid}">
-      <button class="name" data-absent="${sid}" title="Antippen: als abwesend markieren">${nameStar(p.gid,sid,N[sid])}${vhBadge(p.gid,sid)}</button>
+    const v=p.current[sid]||{}, abs=p.absent?.[sid], late=!abs && p.late?.[sid];
+    h+=`<div class="seat ${abs?"absent":""} ${late?"late":""} ${vhSeatClass(p.gid,sid)}" data-sid="${sid}">
+      <button class="name" data-absent="${sid}" title="Antippen: abwesend → verspätet → anwesend">${late?`<span class="lateMark">⏱</span>`:""}${nameStar(p.gid,sid,N[sid])}${vhBadge(p.gid,sid)}</button>
       <div class="btns">${K.map(x=>`<button class="rate ${x}" data-rate="${x}" data-sid="${sid}" aria-label="${esc(k.students[sid])}: ${x==="p"?"gut":x==="o"?"mittel":"schlecht"}" ${abs?"disabled":""}><span class="sym">${SYM[x]}</span><span class="n">${v[x]||0}</span></button>`).join("")}</div></div>`;
   }
   return h+`</div><div class="board">Tafel · Pult</div>`;
 }
-function renderLesson(app){
-  const p=P(), k=klassOf(p.gid), ckm=state.ckMode?.gid===p.gid ? checksOf(p.gid).find(c=>c.id===state.ckMode.id) : null; state.ckCl=ckm;
-  const t=sumCurrent(p), nAbs=Object.keys(p.absent||{}).filter(s=>p.absent[s]).length;
-  const act=activeBlock(), isAct=act && act.gid===p.gid && act.room===p.room, over=isAct && nowMin()>toMin(act.to);
-  const open=Object.values(state.plans).filter(x=>x.id!==p.id && G(x.gid)?.active && planCount(x)>0);
+function lessonStrip(p, k, act, isAct){
   let bb=null, bLbl="";
   if(isAct) bb=act;
   else { const tb=blocksFor(today()).filter(b=>b.gid===p.gid && !isCancelled(b)); bb=tb.find(b=>toMin(b.to)>=nowMin()) || tb[tb.length-1] || null;
@@ -922,13 +1104,22 @@ function renderLesson(app){
       ${ckA.map(cl=>`<div class="${ckDue(cl)?"duerow":""}"><b>☑ Checkliste</b><span>${esc(cl.title)} · ${ckDone(p.gid,cl)}/${ckSids(p.gid,cl).length} erledigt · ${ckDue(cl)?`<strong>fällig seit ${fmtDate(cl.due)}</strong>`:`fällig ${fmtDate(cl.due)}`}</span><button class="btn small" data-ckopen="${p.gid}|${cl.id}">Öffnen</button></div>`).join("")}
       ${vhO?`<div><b>📖 Vorhaben</b><span>${vhO} noch ohne Termin</span><button class="btn small" data-act="vorhaben">Liste</button></div>`:""}
     </section>`:"";
+  return strip;
+}
+function renderLesson(app){
+  const p=P(), k=klassOf(p.gid), ckm=state.ckMode?.gid===p.gid ? checksOf(p.gid).find(c=>c.id===state.ckMode.id) : null; state.ckCl=ckm;
+  const t=sumCurrent(p), nAbs=Object.keys(p.absent||{}).filter(s=>p.absent[s]).length, nLate=Object.keys(p.late||{}).filter(s=>p.late[s]).length;
+  const act=activeBlock(), isAct=act && act.gid===p.gid && act.room===p.room, over=isAct && nowMin()>toMin(act.to);
+  const open=Object.values(state.plans).filter(x=>x.id!==p.id && G(x.gid)?.active && planCount(x)>0);
+  applyDayToPlan(p);
+  const strip=lessonStrip(p, k, act, isAct);
   const status = isAct ? `${slotLabel(act)} · ${act.from}–${act.to} · ${over?"<b>Stunde ist um</b>":"läuft"} · nach Stundenplan`
     : `Manuell gewählt${act?` · <button class="linkbtn" data-act="toAuto">Zur aktuellen Stunde: ${esc(glabel(act.gid))}</button>`:""}`;
   app.innerHTML=`
     ${open.length?`<div class="notice"><span><b>Noch nicht abgeschlossen:</b></span>${open.map(x=>`<button class="btn small" data-open="${x.gid}|${esc(x.room)}">${esc(glabel(x.gid))}${x.room?" · "+esc(x.room):""} (${planCount(x)})</button>`).join("")}</div>`:""}
     <div class="lessonbar">
       <div><div class="h1" style="border-left:6px solid ${subjColor(p.gid)};padding-left:10px">${esc(glabel(p.gid))}${p.room?` · Raum ${esc(p.room)}`:""}</div>
-        <div class="status">${fmtDate(today())} · ${status} · ${nAbs?`<b>${nAbs}</b> abwesend · `:""}Name antippen = abwesend</div></div>
+        <div class="status">${fmtDate(today())} · ${status} · ${nAbs?`<b>${nAbs}</b> abwesend · `:""}${nLate?`<b>${nLate}</b> verspätet · `:""}Name antippen = abwesend / verspätet</div></div>
       <div class="tally" aria-label="Summe dieser Stunde"><span class="chip p">+ ${t.p}</span><span class="chip o">o ${t.o}</span><span class="chip m">– ${t.m}</span></div>
       <div class="spacer"></div>
       <button class="btn" data-act="checks">Checklisten (${activeChecks(p.gid).length})</button>
@@ -990,17 +1181,18 @@ function renderEdit(app){
 function inRange(l){ return (!state.from || l.date>=state.from) && (!state.to || l.date<=state.to); }
 function aggregate(k, lessons){
   const rows={};
-  const ensure=(sid,name)=>rows[sid] ||= {sid,name,p:0,o:0,m:0,present:0,lessons:[]};
+  const ensure=(sid,name)=>rows[sid] ||= {sid,name,p:0,o:0,m:0,present:0,abs:0,late:0,lessons:[]};
   Object.entries(k.students).forEach(([sid,n])=>ensure(sid,n));
   lessons.forEach(l=>{
-    const absent=new Set(l.absent||[]);
-    const ids=new Set([...Object.keys(l.counts||{}), ...Object.keys(l.names||{})]);
+    const absent=new Set(l.absent||[]), late=new Set(l.late||[]);
+    const ids=new Set([...Object.keys(l.counts||{}), ...Object.keys(l.names||{}), ...absent, ...late]);
     ids.forEach(sid=>{
       const r=ensure(sid, k.students[sid] || (l.names||{})[sid] || "?");
       const v=(l.counts||{})[sid]||{};
       K.forEach(x=>r[x]+=v[x]||0);
-      if(!absent.has(sid)) r.present++;
-      r.lessons.push({date:l.date, topic:l.topic, abs:absent.has(sid), p:v.p||0, o:v.o||0, m:v.m||0});
+      if(!absent.has(sid)) r.present++; else r.abs++;
+      if(late.has(sid) && !absent.has(sid)) r.late++;
+      r.lessons.push({date:l.date, topic:l.topic, abs:absent.has(sid), late:late.has(sid)&&!absent.has(sid), p:v.p||0, o:v.o||0, m:v.m||0});
     });
   });
   return Object.values(rows).map(r=>{ r.total=r.p+r.o+r.m; r.rate=r.present? r.total/r.present : 0; r.qual = r.total? (r.p - r.m)/r.total : null; return r; });
@@ -1031,25 +1223,25 @@ function renderStats(app){
     <div class="col2">
       <section class="card"><h2>Beteiligung pro Schüler</h2>
         <div class="tablewrap"><table>
-          <thead><tr>${th("name","Name")}${th("p","+",1)}${th("o","o",1)}${th("m","–",1)}${th("total","Summe",1)}${th("present","Anwesend",1)}${th("rate","Ø / Std.",1)}${th("qual","Qualität",1)}${th("hw","ohne HA",1)}${th("mat","Material",1)}<th>Verteilung</th></tr></thead>
+          <thead><tr>${th("name","Name")}${th("p","+",1)}${th("o","o",1)}${th("m","–",1)}${th("total","Summe",1)}${th("present","Anwesend",1)}${th("abs","Fehlst.",1)}${th("rate","Ø / Std.",1)}${th("qual","Qualität",1)}${th("hw","ohne HA",1)}${th("mat","Material",1)}<th>Verteilung</th></tr></thead>
           <tbody>${rows.map(r=>`
             <tr class="stud" data-exp="${r.sid}" aria-expanded="${state.expanded===r.sid}"><td><b>${esc(r.name)}</b>${k.students[r.sid]?"":` <span class="hint">(entfernt)</span>`}</td>
               <td class="num" style="color:var(--plus)">${r.p}</td><td class="num" style="color:var(--mid)">${r.o}</td><td class="num" style="color:var(--minus)">${r.m}</td>
-              <td class="num"><b>${r.total}</b></td><td class="num">${r.present}/${ls.length}</td>
+              <td class="num"><b>${r.total}</b></td><td class="num">${r.present}/${ls.length}</td><td class="num fehl">${r.abs?`<b>${r.abs}</b>`:"–"}${r.late?`<span class="hint"> + ${r.late} versp.</span>`:""}</td>
               <td class="num">${r.present?r.rate.toFixed(1).replace(".",","):"–"}</td>
               <td class="num">${r.qual===null?"–":(r.qual>0?"+":"")+r.qual.toFixed(2).replace(".",",")}</td>
               <td class="num" style="${r.hw?"color:var(--minus);font-weight:700":""}">${r.hw||"–"}</td><td class="num" style="${r.mat?"color:var(--mid);font-weight:700":""}">${r.mat||"–"}</td>
               <td><div class="stack" style="width:${Math.max(4,r.total/maxT*100)}%" title="+${r.p} o${r.o} –${r.m}">${K.map(x=>r[x]?`<span class="${x}" style="width:${r[x]/r.total*100}%"></span>`:"").join("")}</div></td></tr>
-            ${state.expanded===r.sid?`<tr><td class="detail" colspan="11"><div class="lessonChips">${r.lessons.sort((a,b)=>a.date.localeCompare(b.date)).map(x=>`<span class="lc ${x.abs?"abs":""}" title="${esc(x.topic||"")}">${fmtDate(x.date).slice(0,6)} ${x.abs?"abwesend":`<span style="color:var(--plus)">+${x.p}</span> <span style="color:var(--mid)">o${x.o}</span> <span style="color:var(--minus)">–${x.m}</span>`}</span>`).join("")||"Keine Stunden im Zeitraum."}</div></td></tr>`:""}`).join("")}
+            ${state.expanded===r.sid?`<tr><td class="detail" colspan="12"><div class="lessonChips">${r.lessons.sort((a,b)=>a.date.localeCompare(b.date)).map(x=>`<span class="lc ${x.abs?"abs":""} ${x.late?"late":""}" title="${esc(x.topic||"")}">${fmtDate(x.date).slice(0,6)} ${x.late?"⏱ ":""}${x.abs?"abwesend":`<span style="color:var(--plus)">+${x.p}</span> <span style="color:var(--mid)">o${x.o}</span> <span style="color:var(--minus)">–${x.m}</span>`}</span>`).join("")||"Keine Stunden im Zeitraum."}</div></td></tr>`:""}`).join("")}
           </tbody>
           <tfoot><tr><td><b>Gesamt</b></td><td class="num">${tot.p}</td><td class="num">${tot.o}</td><td class="num">${tot.m}</td><td class="num"><b>${tot.p+tot.o+tot.m}</b></td><td colspan="6"></td></tr></tfoot>
         </table></div>
         <p class="hint">„ohne HA“ = Anzahl fehlender Hausaufgaben im Zeitraum, „Material“ = wie oft Material vergessen wurde (gesamt). Ø / Std. = Beiträge pro anwesender Stunde. Qualität = (Anzahl + minus Anzahl –) geteilt durch alle Beiträge, von −1 bis +1. Zeile antippen zeigt die einzelnen Stunden.</p>
       </section>
-      <section class="card"><h2>Gespeicherte Stunden</h2>
+      <section class="card"><div class="row" style="align-items:center"><h2 style="margin:0">Gehaltene Stunden</h2><span class="spacer"></span><button class="btn small" data-sub="log">Im Reiter Unterricht bearbeiten</button></div>
         <div class="lessons">${all.map(l=>{ const s=Object.values(l.counts||{}).reduce((a,v)=>a+(v.p||0)+(v.o||0)+(v.m||0),0);
           return `<div class="lesson" style="${inRange(l)?"":"opacity:.5"}"><div class="meta"><div><b>${fmtDate(l.date)}</b>${l.slot?" · "+esc(l.slot):""} · ${s} Beiträge</div><div>${esc(l.topic||"ohne Thema")}${l.room?" · Raum "+esc(l.room):""}${(l.absent||[]).length?` · ${(l.absent||[]).length} abwesend`:""}</div></div>
-          <button class="btn small danger" data-dellesson="${l.id}">${state.pendingDel===l.id?"Sicher?":"Löschen"}</button></div>`}).join("") || `<p class="hint">Noch keine Stunde gespeichert. Im Unterricht auf „Stunde abschließen“ tippen.</p>`}</div>
+          <button class="btn small" data-ledit="${l.id}">Bearbeiten</button></div>`}).join("") || `<p class="hint">Noch keine Stunde gespeichert. Im Unterricht auf „Stunde abschließen“ tippen.</p>`}</div>
       </section>
     </div>
     <div class="col2 even">
@@ -1867,7 +2059,7 @@ function startNewYear(){
   const classes={}; Object.values(state.classes).forEach(k=>{ const o=ny.cls[k.id]; if(o?.keep) classes[k.id]={id:k.id, name:o.name.trim()||k.name, ob:!!o.ob, students:{...k.students}}; });
   const groups={}; if(ny.groups && ny.subj) Object.values(state.groups).forEach(g=>{ if(g.active && classes[g.classId] && cfg.subjects.some(s=>s.id===g.subjectId)) groups[g.id]={...g}; });
   const plans={}; if(ny.seats) Object.values(state.plans).forEach(p=>{ const g=groups[p.gid]; if(!g) return; const st=classes[g.classId].students;
-    plans[p.id]={...p, current:{}, absent:{}, seats:Object.fromEntries(Object.entries(p.seats).filter(([,s])=>st[s])), updated:new Date().toISOString()}; });
+    plans[p.id]={...p, current:{}, absent:{}, late:{}, seats:Object.fromEntries(Object.entries(p.seats).filter(([,s])=>st[s])), updated:new Date().toISOString()}; });
   const old=c.name;
   const openTodos=todosAll().filter(x=>!x.done);
   replaceYear({cfg, classes2:classes, groups, plans, legacy:[], todos:openTodos}); writeCore();
@@ -2078,6 +2270,7 @@ function dialogEndLesson(){
       <label class="field">Thema<input id="nTopic" value="${esc(ne.topic||"")}" placeholder="geplantes Thema"></label>
       <label class="field">Hausaufgaben (bis dahin)<input id="nHw" value="${esc(ne.hw||"")}" placeholder="leer lassen, falls keine"></label>
       <label class="field">Bemerkung<input id="nNote" value="${esc(ne.note||"")}" placeholder="z. B. Taschenrechner mitbringen"></label></fieldset>`:""}
+    ${Object.keys(p.absent||{}).some(s=>p.absent[s])?`<label class="check"><input type="checkbox" id="dDay"> Abwesende für den <b>ganzen Tag</b> eintragen (alle deine Stunden mit ${esc(k.name)} heute)</label>`:""}
     ${needGrade?`<p class="hint">Danach fragt die App nach den mündlichen Noten für ${MONTHS[new Date().getMonth()]}, weil für diesen Monat noch keine eingetragen sind.</p>`:""}
     <div class="actions"><button type="button" class="btn danger" id="dDiscard">${n?"Verwerfen":"Zurücksetzen"}</button><span class="spacer"></span>
       <button type="button" class="btn" id="dCancel">Abbrechen</button><button class="btn primary">Speichern</button></div></form></div>`;
@@ -2089,8 +2282,10 @@ function dialogEndLesson(){
     const counts={}; Object.entries(p.current||{}).forEach(([sid,v])=>{ if((v.p||0)+(v.o||0)+(v.m||0)) counts[sid]={p:v.p||0,o:v.o||0,m:v.m||0}; });
     const names={}; Object.values(p.seats).filter(s=>k.students[s]).forEach(s=>names[s]=k.students[s]); Object.keys(counts).forEach(s=>names[s]=k.students[s]||"?");
     const date=$("#dDate").value||today();
-    const l={ id:uid8("l"), gid:p.gid, room:p.room, slot:b?slotLabel(b):"", date, topic:$("#dTopic").value.trim(), savedAt:new Date().toISOString(), counts, names, absent:Object.keys(p.absent||{}).filter(s=>p.absent[s]) };
+    const l={ id:uid8("l"), gid:p.gid, room:p.room, slot:b?slotLabel(b):"", date, topic:$("#dTopic").value.trim(), savedAt:new Date().toISOString(), counts, names, absent:Object.keys(p.absent||{}).filter(s=>p.absent[s]), key:b?.key||"" };
+    l.late=Object.keys(p.late||{}).filter(s=>p.late[s] && !l.absent.includes(s)); l.absent.forEach(s=>names[s] ||= k.students[s]||"?"); l.late.forEach(s=>names[s] ||= k.students[s]||"?");
     lessonsOf(p.gid).push(l); saveLessons(p.gid);
+    if($("#dDay")?.checked) applyDayAbsent(G(p.gid).classId, date, l.absent, l.id);
     if(b && l.topic){ entryFor(p.gid,b.key).topic=l.topic; }
     if(nb){ const x=entryFor(p.gid, nb.key), hw=$("#nHw").value.trim();
       if(hw!==(x.hw||"")){ x.hwChecked=false; x.hwResult=""; }
@@ -2102,7 +2297,7 @@ function dialogEndLesson(){
     if(!gradedIn(p.gid, monthOf(date))) dialogGrades(p.gid, {date, fromEnd:true});
   };
 }
-function resetPlan(p){ p.current={}; p.absent={}; state.undo=[]; persist(true); render(); }
+function resetPlan(p){ p.current={}; p.absent={}; p.late={}; state.undo=[]; persist(true); render(); }
 /* Stundenbeginn: Thema, Bemerkung, Klassenarbeits-Erinnerung, Hausaufgaben, Material */
 function startCheck(){
   if(state.view!=="lesson" || $("#layer").innerHTML) return;
@@ -2486,11 +2681,11 @@ function tick(force){
     const first=state.lastKey===undefined; state.lastKey=key;
     if(a){
       const busy=$("#layer").innerHTML!=="";
-      if(first || ((state.view==="lesson"||state.view==="today") && !busy)){
+      if(first || ((state.view==="lesson"||state.view==="today"||state.view==="book") && !busy)){
         state.cur={gid:a.gid, room:a.room}; state.auto=true; state.undo=[]; state.pendingAuto=null;
-        if(first || state.view==="today") state.view="lesson";
+        if(first || state.view==="today" || state.view==="book") state.view="lesson";
         render();
-      } else { state.pendingAuto=a; toast(`Laut Stundenplan jetzt: ${glabel(a.gid)} – unter „Unterricht“`); }
+      } else { state.pendingAuto=a; toast(`Laut Stundenplan jetzt: ${glabel(a.gid)} – unter „Heute“ antippen`); }
       return;
     }
   }
@@ -2502,8 +2697,8 @@ document.addEventListener("click", e=>{
   const t=e.target.closest("button, tr.stud, th[data-sort]"); if(!t || t.disabled) return;
   const d=t.dataset, id=t.id;
   const tabs=Object.fromEntries(Object.entries(TABS).map(([v,i])=>[i,v]));
-  if(tabs[id]){ const v=tabs[id]; state.examEdit=null;
-    if(state.pendingAuto && (v==="lesson"||v==="today")){ const a=state.pendingAuto; state.pendingAuto=null; state.cur={gid:a.gid,room:a.room}; state.auto=true; state.undo=[]; }
+  if(tabs[id] || (d.sub && state.cur)){ const v=tabs[id]||d.sub; state.examEdit=null;
+    if(state.pendingAuto && (v==="log"||v==="today"||v==="book")){ const a=state.pendingAuto; state.pendingAuto=null; state.cur={gid:a.gid,room:a.room}; state.auto=true; state.undo=[]; }
     if(!state.cfg.setupDone){ toast("Bitte zuerst die Einrichtung abschließen"); return; }
     state.view=v; state.pendingDel=null; render(); window.scrollTo(0,0); return; }
   if(id==="setBtn"){ state.view="setup"; state.pendingDel=null; render(); window.scrollTo(0,0); return; }
@@ -2511,6 +2706,10 @@ document.addEventListener("click", e=>{
   if(id==="lockBtn") return lockNow();
   if(d.step!==undefined){ state.step=+d.step; state.pendingDel=null; render(); return; }
   if(d.open){ const [gid,...r]=d.open.split("|"); return openCtx(gid, r.join("|"), "lesson"); }
+  if(d.book){ return openGroup(d.book); }
+  if(d.lnach){ const [g,ds,key]=d.lnach.split("|"); return dialogLessonEdit(g, {date:ds, key}); }
+  if(d.lskip){ const [g,ds,key]=d.lskip.split("|"); skipOf(g).push(ds+"|"+key); saveBag("lskip.",g); render(); toast("Stunde wird nicht erfasst"); return; }
+  if(d.ledit && state.cur){ return dialogLessonEdit(state.cur.gid, {id:d.ledit}); }
   if(d.opengrades){ return openCtx(d.opengrades, preferredRoom(d.opengrades), "grades"); }
   if(d.todo){ const x=todosAll().find(t=>t.id===d.todo); if(x){ x.done=!x.done; x.doneAt=x.done?new Date().toISOString():""; saveTodos(); render(); toast(x.done?"Erledigt ✓":"Wieder offen"); } return; }
   if(d.vhgrade && state.cur){ return vhGrade(state.cur.gid, d.vhgrade, null); }
@@ -2531,10 +2730,12 @@ document.addEventListener("click", e=>{
     t.classList.add("flash"); setTimeout(()=>t.classList.remove("flash"),180);
     p.updated=new Date().toISOString(); updateLessonBar(); persist(); return;
   }
-  if(d.absent && p){ const sid=d.absent; p.absent ||= {}; p.absent[sid]=!p.absent[sid]; if(!p.absent[sid]) delete p.absent[sid]; persist(); render(); return; }
+  if(d.absent && p){ const sid=d.absent; p.absent ||= {}; p.late ||= {};
+    if(p.absent[sid]){ delete p.absent[sid]; p.late[sid]=true; } else if(p.late[sid]) delete p.late[sid]; else p.absent[sid]=true;
+    persist(true); render(); return; }
   if(d.gap && p){ const k=d.gap; p.gaps ||= {}; if(p.gaps[k]) delete p.gaps[k]; else { p.gaps[k]=true; delete p.seats[k]; } persist(true); render(); return; }
   if(d.rm){ const [cid,sid]=d.rm.split("|"), k=state.classes[cid]; if(!k) return; delete k.students[sid];
-    Object.values(state.plans).forEach(x=>{ if(G(x.gid)?.classId!==cid) return; for(const s in x.seats) if(x.seats[s]===sid) delete x.seats[s]; delete x.current[sid]; delete x.absent[sid]; });
+    Object.values(state.plans).forEach(x=>{ if(G(x.gid)?.classId!==cid) return; for(const s in x.seats) if(x.seats[s]===sid) delete x.seats[s]; delete x.current[sid]; delete x.absent[sid]; if(x.late) delete x.late[sid]; });
     persist(); rerenderStudents(); return; }
   if(d.hwdel){ const [hid,sid]=d.hwdel.split("|"), gid=state.cur.gid, l=hwOf(gid), h=l.find(x=>x.id===hid); if(h){ h.sids=h.sids.filter(x=>x!==sid); if(!h.sids.length) l.splice(l.indexOf(h),1); saveBag("hwmiss.",gid); render(); } return; }
   if(d.matinc||d.matdec){ const gid=state.cur.gid, m=matOf(gid), sid=d.matinc||d.matdec; m.counts[sid]=Math.max(0,(m.counts[sid]||0)+(d.matinc?1:-1)); saveBag("material.",gid); render(); return; }
@@ -2546,6 +2747,9 @@ document.addEventListener("click", e=>{
   const c=state.cfg, err=m=>{ const x=$("#stepErr"); if(x) x.textContent=m; };
   switch(d.act){
     case "goToday": state.view="today"; render(); return;
+    case "toBook": state.view="book"; render(); window.scrollTo(0,0); return;
+    case "startLesson": state.view="lesson"; render(); window.scrollTo(0,0); return;
+    case "lessonAdd": return dialogLessonEdit(state.cur.gid, {});
     case "goNewYear": flushCore(); state.ny=null; state.pendingDel=null; state.view="newyear"; render(); window.scrollTo(0,0); return;
     case "goArchive": state.pendingDel=null; state.view="archive"; render(); window.scrollTo(0,0); return;
     case "goSetup": state.pendingDel=null; state.view="setup"; render(); return;
@@ -2670,7 +2874,8 @@ document.addEventListener("change", e=>{
   if(d.ny && state.ny){ state.ny[d.ny]=t.value; state.pendingDel=null; return; }
   if(d.nyc && state.ny){ state.ny[d.nyc]=t.checked; state.pendingDel=null; return; }
   if(d.nycls && state.ny){ const o=state.ny.cls[d.nycls]; if(d.f==="name") o.name=t.value; else o[d.f]=t.checked; if(d.f==="keep") render(); return; }
-  if(t.id==="grpSel"){ if(!t.value) return; openCtx(t.value, preferredRoom(t.value), state.view==="today"||state.view==="setup"?"lesson":null); return; }
+  if(t.id==="grpSel"){ if(!t.value) return; const a=activeBlock(); if(a && a.gid===t.value && (state.view==="lesson"||state.view==="log")) return openCtx(t.value, a.room, "lesson");
+    openCtx(t.value, preferredRoom(t.value), state.view==="lesson"?"log":null); return; }
   if(t.id==="roomSel"){ if(state.cur) openCtx(state.cur.gid, t.value, null); return; }
   if(d.cfg){ c[d.cfg]=t.value; hCache.key=""; persist(); if(d.cfg==="land") render(); return; }
   if(d.fer!==undefined){ const f=c.ferien[+d.fer]; if(!f) return; f[d.fk]=t.value; if(d.fk==="from" && (!f.to || f.to<f.from)) f.to=t.value; persist(); if(d.fk!=="name") render(); return; }
