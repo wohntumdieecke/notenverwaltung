@@ -783,7 +783,7 @@ function renderToday(app){
     <div class="lessonbar"><div><div class="h1">${WDL[d.getDay()]}, ${fmtDate(ds)}</div>
       <div class="status">Schuljahr ${esc(state.cfg.name)}${wk?` · <b>${wk}-Woche</b>`:""}${info.type!=="school"?` · <b>${esc(info.name)}</b>`:""}</div></div></div>
     <section class="card"><h2>Heute</h2>${blocks.length?`<div class="list">${blocks.map(b=>blk(b,true)).join("")}</div>`:`<p class="hint">${info.type==="school"?"Heute steht laut Stundenplan kein Unterricht an.":`Heute kein Unterricht: ${esc(info.name)}.`}</p>`}</section>
-    ${missingCardHTML()}
+    ${missingCardHTML(null)}
     ${termineCardHTML()}
     ${todosCardHTML()}
     ${next?`<section class="card"><h2>Nächster Unterrichtstag: ${WDL[parseD(next.ds).getDay()]}, ${fmtDate(next.ds)}${state.cfg.ab.on?` · ${weekAB(next.ds)}-Woche`:""}</h2><div class="list">${next.b.map(b=>blk(b,false)).join("")}</div></section>`:""}
@@ -832,9 +832,9 @@ function recordedKeys(gid, ds){
   bs.forEach(b=>{ if(loose>0 && !done.has(b.key)){ done.add(b.key); loose--; } });
   return done;
 }
-function missingBlocks(gid){
-  const out=[], t=today(), now=nowMin(), c=state.cfg;
-  for(let i=14;i>=0;i--){ const ds=iso(addDays(new Date(),-i)); if(ds<c.start || ds>c.end) continue;
+function missingBlocks(gid, all){
+  const out=[], t=today(), now=nowMin(), c=state.cfg, from=all?c.start:iso(addDays(new Date(),-14));
+  for(let d=parseD(from); iso(d)<=t; d=addDays(d,1)){ const ds=iso(d); if(ds<c.start || ds>c.end) continue;
     const per={};
     blocksFor(ds).forEach(b=>{ if((gid && b.gid!==gid) || !G(b.gid)?.active || isCancelled(b)) return;
       if(ds===t && toMin(b.to)>now) return;
@@ -846,13 +846,15 @@ function missingBlocks(gid){
 const missRow = b => `<div class="li missrow" style="--c:${subjColor(b.gid)}"><span><b>${WD[parseD(b.date).getDay()]} ${fmtDate(b.date)}</b> · ${slotLabel(b)} · ${b.from}–${b.to}</span>
   <span><b>${esc(glabel(b.gid))}</b>${b.room?` · Raum ${esc(b.room)}`:""}</span><span class="spacer"></span>
   <button class="btn small primary" data-lnach="${b.gid}|${b.date}|${b.key}">Nachtragen</button><button class="btn small" data-lskip="${b.gid}|${b.date}|${b.key}">Nicht erfassen</button></div>`;
-function missingCardHTML(){
-  const m=missingBlocks(null); if(!m.length) return "";
-  return `<section class="card"><h2>Nicht erfasste Stunden <span class="tag warn">${m.length}</span></h2>
-    <p class="hint">Vergangene Stunden der letzten 14 Tage laut Stundenplan, zu denen noch nichts gespeichert ist. „Nicht erfassen“ blendet eine Stunde aus (z. B. wenn sie nicht stattfand).</p>
-    <div class="list">${m.slice().reverse().map(missRow).join("")}</div></section>`;
+/* Karte „Nicht erfasste Stunden“: letzte 14 Tage oder (Schalter) seit Schuljahresbeginn */
+function missingCardHTML(gid){
+  const all=missingBlocks(gid, true); if(!all.length) return "";
+  const m=state.missAll ? all : missingBlocks(gid, false);
+  return `<section class="card"><div class="row" style="align-items:center"><h2 style="margin:0">Nicht erfasste Stunden <span class="tag warn">${m.length}</span></h2><span class="spacer"></span>
+      <label class="check"><input type="checkbox" id="missAll" ${state.missAll?"checked":""}> Alle seit Schuljahresbeginn anzeigen${state.missAll?"":` <span class="hint">(${all.length})</span>`}</label></div>
+    ${gid?"":`<p class="hint">Vergangene Stunden laut Stundenplan, zu denen noch nichts gespeichert ist${state.missAll?" – seit Schuljahresbeginn":" – letzte 14 Tage"}. „Nicht erfassen“ blendet eine Stunde aus (z. B. wenn sie nicht stattfand).</p>`}
+    ${m.length?`<div class="list">${m.slice().reverse().map(missRow).join("")}</div>`:`<p class="hint">In den letzten 14 Tagen ist alles erfasst. Ältere Stunden zeigt der Schalter „Alle seit Schuljahresbeginn anzeigen“.</p>`}</section>`;
 }
-
 /* Kopfzeile: Unterreiter der Lerngruppe */
 function renderSubbar(){
   const sb=$("#subbar"); if(!sb) return;
@@ -902,7 +904,7 @@ function renderLog(app){
       <button class="btn primary ${isAct&&!running?"pulse":""}" data-act="startLesson">${running?`Stunde fortsetzen (${planCount(p)} Beiträge)`:"Stunde starten"}</button>
     </div>
     ${lessonStrip(p, k, act, isAct)}
-    ${miss.length?`<section class="card"><h2>Nicht erfasste Stunden <span class="tag warn">${miss.length}</span></h2><div class="list">${miss.slice().reverse().map(missRow).join("")}</div></section>`:""}
+    ${missingCardHTML(gid)}
     <section class="card"><div class="row" style="align-items:center"><h2 style="margin:0">Gehaltene Stunden</h2><span class="spacer"></span><button class="btn" data-act="lessonAdd">+ Stunde nachtragen</button></div>
       <div class="list">${rows.map(l=>{ if(l.cx){ const b=l.b; return `<div class="li logrow cxrow"><span class="ld"><b>${WD[parseD(b.date).getDay()]} ${fmtDate(b.date)}</b><br><span class="hint">${slotLabel(b)}${b.room?" · Raum "+esc(b.room):""}</span></span>
           <span class="lt"><b>Ausgefallen</b><br><span class="hint">${cxReason(b)?"Grund: "+esc(cxReason(b)):"kein Grund eingetragen"}</span></span><span class="spacer"></span><button class="btn small" data-cxedit="${b.key}">Grund ${cxReason(b)?"ändern":"eintragen"}</button></div>`; }
@@ -2934,6 +2936,7 @@ document.addEventListener("change", e=>{
     v.from=t.value; persist(); render(); return; }
   if(d.pl){ const gid=state.cur.gid, x=entryFor(gid, d.pl), v=t.value.trim(); if(d.pk==="hw" && v!==(x.hw||"")){ x.hwChecked=false; x.hwResult=""; }
     x[d.pk]=v; if(!hasPlan(x) && !x.cancelled) delete planOf(gid)[d.pl]; saveBag("plan.",gid); return; }
+  if(t.id==="missAll"){ state.missAll=t.checked; render(); return; }
   if(t.id==="firstNames"){ state.cfg.firstNames=t.checked; persist(true); render(); return; }
   if(t.id==="showPastT"){ state.showPastT=t.checked; render(); return; }
   if(t.id==="showDoneTd"){ state.showDoneTd=t.checked; render(); return; }
