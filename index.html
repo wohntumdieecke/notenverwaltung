@@ -388,6 +388,8 @@ table.gbook tfoot small{display:block;font-weight:500;font-size:11px;color:var(-
 .seat .lateMark{margin-right:4px}
 .lc.late{border-color:var(--mid)}
 td.fehl{white-space:nowrap}
+.cxtag{cursor:pointer;text-align:left}
+.cxrow{opacity:.85;background:var(--mid-bg)}
 </style>
 </head>
 <body class="locked">
@@ -671,7 +673,7 @@ const examOn = (gid, ds) => examsAll().filter(e=>e.gid===gid && e.date===ds);
 function daysUntil(ds){ return Math.round((parseD(ds)-parseD(today()))/864e5); }
 const inDays = n => n===0?"heute":n===1?"morgen":n===-1?"gestern":n>0?`in ${n} Tagen`:`vor ${-n} Tagen`;
 /* Stunde fällt aus: Planung ab dieser Stunde eine Stunde nach hinten schieben (bzw. zurück) */
-function shiftPlan(gid, key, cancel){
+function shiftPlan(gid, key, cancel, reason){
   const pl=planOf(gid), all=groupBlocks(gid, state.cfg.start, state.cfg.end), i=all.findIndex(b=>b.key===key); if(i<0) return;
   const chain=[key, ...all.slice(i+1).filter(b=>!pl[b.key]?.cancelled).map(b=>b.key)];
   const get=k=>{ const e=pl[k]||{}; return {topic:e.topic||"", hw:e.hw||"", note:e.note||""}; };
@@ -680,7 +682,7 @@ function shiftPlan(gid, key, cancel){
   if(cancel){
     for(let j=chain.length-1;j>=1;j--) put(chain[j], vals[j-1]);
     const over=vals[chain.length-1]; if(chain.length>1 ? hasPlan(over) : hasPlan(vals[0])) pl["zz_"+uid8("o")]=chain.length>1?over:vals[0];
-    pl[key]={cancelled:true};
+    pl[key]={cancelled:true}; if(reason) pl[key].reason=reason;
   } else {
     delete pl[key];
     for(let j=0;j<chain.length-1;j++) put(chain[j], vals[j+1]);
@@ -773,7 +775,7 @@ function renderToday(app){
     return `<button class="blk ${now?"now":""} ${(done&&!now)||cx?"done":""}" data-open="${b.gid}|${esc(b.room)}" style="--c:${subjColor(b.gid)}">
       <span><span class="t">${b.from}–${b.to}</span><br><span class="hint">${slotLabel(b)}</span></span>
       <span><span class="g">${esc(glabel(b.gid))}</span><br><span class="hint">${b.room?"Raum "+esc(b.room):"ohne Raum"}</span></span>
-      <span class="chips">${cx?`<span class="tag warn">fällt aus</span>`:""}${exam.map(x=>`<span class="tag now">${esc(x.kind)}</span>`).join("")}${pend.length&&!exam.length?`<span class="tag warn">KA-Themen bekannt geben</span>`:""}${now&&!cx?`<span class="tag now">${done?"gerade beendet":"jetzt"}</span>`:""}<span class="tag ${graded?"ok":"warn"}">${graded?`Note ${monthShort(monthOf(b.date))} ✓`:"Note offen"}</span>${cx?"":activeChecks(b.gid,b.date).map(cl=>ckChip(b.gid,cl,b.date)).join("")}${cx?"":vhOf(b.gid).filter(v=>!v.held&&v.date===b.date&&klassOf(b.gid)?.students[v.sid]).map(v=>`<span class="tag vhtag">📖 ${esc(v.kind)} ${esc(klassOf(b.gid).students[v.sid])}</span>`).join("")}</span>
+      <span class="chips">${cx?`<span class="tag warn">fällt aus${e.reason?": "+esc(e.reason):""}</span>`:""}${exam.map(x=>`<span class="tag now">${esc(x.kind)}</span>`).join("")}${pend.length&&!exam.length?`<span class="tag warn">KA-Themen bekannt geben</span>`:""}${now&&!cx?`<span class="tag now">${done?"gerade beendet":"jetzt"}</span>`:""}<span class="tag ${graded?"ok":"warn"}">${graded?`Note ${monthShort(monthOf(b.date))} ✓`:"Note offen"}</span>${cx?"":activeChecks(b.gid,b.date).map(cl=>ckChip(b.gid,cl,b.date)).join("")}${cx?"":vhOf(b.gid).filter(v=>!v.held&&v.date===b.date&&klassOf(b.gid)?.students[v.sid]).map(v=>`<span class="tag vhtag">📖 ${esc(v.kind)} ${esc(klassOf(b.gid).students[v.sid])}</span>`).join("")}</span>
       ${!cx&&hasPlan(e)?`<span class="pinfo">${e.topic?`<span><b>Thema:</b> ${esc(e.topic)}</span>`:""}${e.hw?`<span><b>Hausaufgaben:</b> ${esc(e.hw)}</span>`:""}${e.note?`<span><b>Bemerkung:</b> ${esc(e.note)}</span>`:""}</span>`:""}</button>`; };
   const soon=examsAll().filter(e=>e.date>=ds && daysUntil(e.date)<=21 && G(e.gid)?.active).sort((a,b)=>a.date.localeCompare(b.date));
   const missing = info.type!=="out" ? groupsInTimetable().filter(g=>!gradedIn(g.id,month)) : [];
@@ -788,6 +790,30 @@ function renderToday(app){
     ${(()=>{ const l=activeGroups().flatMap(g=>activeChecks(g.id).map(cl=>[g,cl])); return l.length?`<section class="card"><h2>Offene Checklisten</h2><div class="chips">${l.map(([g,cl])=>`<span class="ckitem"><span class="hint">${esc(glabel(g.id))}</span>${ckChip(g.id,cl,ds,true)}</span>`).join("")}</div></section>`:""; })()}
     ${soon.length?`<section class="card"><h2>Anstehende Arbeiten</h2><div class="chips">${soon.map(e=>`<span class="tag ${e.announced?"":"warn"}">${WD[parseD(e.date).getDay()]} ${fmtDate(e.date).slice(0,6)} · ${esc(glabel(e.gid))} · ${esc(e.kind)} (${inDays(daysUntil(e.date))})${e.announced?" · Themen ✓":""}</span>`).join("")}</div></section>`:""}
     ${missing.length?`<section class="card"><h2>Mündliche Noten ${monthName(month)}</h2><p class="hint">Noch nicht eingetragen. Die App fragt am Ende der nächsten Stunde der Lerngruppe danach.</p><div class="chips">${missing.map(g=>`<button class="tag warn" data-opengrades="${g.id}">${esc(glabel(g.id))}</button>`).join("")}</div></section>`:""}`;
+}
+
+/* Stunde fällt aus: Grund erfragen */
+const CX_REASONS=["Krankheit","Fortbildung","Ausflug / Wandertag","Prüfungen","Schulveranstaltung","Konferenz"];
+const cxReason = b => planOf(b.gid)[b.key]?.reason || "";
+function dialogCancel(gid, key, edit){
+  const b=groupBlocks(gid, state.cfg.start, state.cfg.end).find(x=>x.key===key); if(!b) return;
+  const e=planOf(gid)[key]||{}, later=groupBlocks(gid, b.date, state.cfg.end).filter(x=>x.key!==key && (x.date>b.date || x.iFrom>b.iFrom) && !isCancelled(x));
+  const moved=[e, ...later.map(x=>planOf(gid)[x.key])].filter(hasPlan).length;
+  $("#layer").innerHTML=`<div class="overlay"><form class="dialog" id="dlgCx">
+    <h2>${edit?"Grund für den Ausfall":"Stunde fällt aus"}</h2>
+    <p class="hint"><b>${esc(glabel(gid))}</b> · ${WDL[parseD(b.date).getDay()]}, ${fmtDate(b.date)} · ${slotLabel(b)}${b.room?" · Raum "+esc(b.room):""}</p>
+    ${!edit&&e.topic?`<div class="notice"><span>Das Thema <b>„${esc(e.topic)}“</b> und die folgenden Einträge rücken wie gewohnt eine Stunde nach hinten.</span></div>`:!edit&&moved?`<p class="hint">Die geplanten Einträge der folgenden Stunden rücken eine Stunde nach hinten.</p>`:""}
+    <label class="field">Grund für den Ausfall <span class="hint">(optional – damit später nachvollziehbar ist, warum die Stunde ausfiel)</span><input id="cxR" value="${esc(e.reason||"")}" placeholder="z. B. Krankheit, Fortbildung, Wandertag" autocomplete="off"></label>
+    <div class="chips">${CX_REASONS.map(r=>`<button type="button" class="tag" data-cxr="${esc(r)}">${esc(r)}</button>`).join("")}</div>
+    <div class="actions"><button type="button" class="btn" data-act="closeDlg">Abbrechen</button><span class="spacer"></span>
+      ${edit?"":`<button type="button" class="btn" id="cxNo">Ohne Grund</button>`}<button class="btn primary">${edit?"Speichern":"Ausfallen lassen"}</button></div></form></div>`;
+  $("#cxR").focus();
+  $$("[data-cxr]").forEach(x=>x.onclick=()=>{ $("#cxR").value=x.dataset.cxr; $("#cxR").focus(); });
+  const go=reason=>{ if(!edit) shiftPlan(gid, key, true); const pl=planOf(gid); pl[key] ||= {cancelled:true};
+    if(reason) pl[key].reason=reason; else delete pl[key].reason; saveBag("plan.",gid); closeDialog(); render();
+    toast(edit?"Grund gespeichert":"Stunde fällt aus"+(reason?` (${reason})`:"")+(moved?" – Planung verschoben":"")); };
+  if(!edit) $("#cxNo").onclick=()=>go("");
+  $("#dlgCx").onsubmit=ev=>{ ev.preventDefault(); go($("#cxR").value.trim()); };
 }
 
 /* ---------- Klassenbuch: Navigation, gehaltene Stunden, Nachträge ---------- */
@@ -864,7 +890,9 @@ function lessonSort(a,b){ return (b.date+(b.slot||"")+b.savedAt).localeCompare(a
 function renderLog(app){
   const gid=state.cur.gid, k=klassOf(gid), p=P(), act=activeBlock(), isAct=act && act.gid===gid && act.room===p.room;
   const running=planCount(p)>0 || Object.keys(p.absent||{}).length || Object.keys(p.late||{}).length;
-  const miss=missingBlocks(gid), ls=lessonsOf(gid).slice().sort(lessonSort);
+  const miss=missingBlocks(gid), ls=lessonsOf(gid).slice().sort(lessonSort), t0=today();
+  const cxs=groupBlocks(gid, state.cfg.start, t0).filter(isCancelled).map(b=>({cx:true, b, date:b.date, slot:slotLabel(b), savedAt:""}));
+  const rows=[...ls, ...cxs].sort(lessonSort);
   const nm=(sids,l)=>sids.map(s=>esc(k.students[s] || l.names?.[s] || "?")).join(", ");
   app.innerHTML=`
     <div class="lessonbar">
@@ -876,7 +904,9 @@ function renderLog(app){
     ${lessonStrip(p, k, act, isAct)}
     ${miss.length?`<section class="card"><h2>Nicht erfasste Stunden <span class="tag warn">${miss.length}</span></h2><div class="list">${miss.slice().reverse().map(missRow).join("")}</div></section>`:""}
     <section class="card"><div class="row" style="align-items:center"><h2 style="margin:0">Gehaltene Stunden</h2><span class="spacer"></span><button class="btn" data-act="lessonAdd">+ Stunde nachtragen</button></div>
-      <div class="list">${ls.map(l=>{ const n=Object.values(l.counts||{}).reduce((a,v)=>a+(v.p||0)+(v.o||0)+(v.m||0),0), ab=(l.absent||[]), lt=(l.late||[]);
+      <div class="list">${rows.map(l=>{ if(l.cx){ const b=l.b; return `<div class="li logrow cxrow"><span class="ld"><b>${WD[parseD(b.date).getDay()]} ${fmtDate(b.date)}</b><br><span class="hint">${slotLabel(b)}${b.room?" · Raum "+esc(b.room):""}</span></span>
+          <span class="lt"><b>Ausgefallen</b><br><span class="hint">${cxReason(b)?"Grund: "+esc(cxReason(b)):"kein Grund eingetragen"}</span></span><span class="spacer"></span><button class="btn small" data-cxedit="${b.key}">Grund ${cxReason(b)?"ändern":"eintragen"}</button></div>`; }
+        const n=Object.values(l.counts||{}).reduce((a,v)=>a+(v.p||0)+(v.o||0)+(v.m||0),0), ab=(l.absent||[]), lt=(l.late||[]);
         return `<div class="li logrow"><span class="ld"><b>${WD[parseD(l.date).getDay()]} ${fmtDate(l.date)}</b><br><span class="hint">${esc(l.slot||"")}${l.room?(l.slot?" · ":"")+"Raum "+esc(l.room):""}</span></span>
           <span class="lt"><b>${esc(l.topic||"ohne Thema")}</b><br><span class="hint">${ab.length?`<span class="absTxt">abwesend: ${nm(ab,l)}</span>`:"alle anwesend"}${lt.length?` · <span class="lateTxt">⏱ verspätet: ${nm(lt,l)}</span>`:""}${n?` · ${n} Beiträge`:""}${l.nachtrag?" · nachgetragen":""}</span></span>
           <span class="spacer"></span><button class="btn small" data-ledit="${l.id}">Bearbeiten</button><button class="btn small danger" data-dellesson="${l.id}">${state.pendingDel===l.id?"Sicher?":"Löschen"}</button></div>`; }).join("") || `<p class="hint">Noch keine Stunde erfasst. Im Unterricht auf „Stunde abschließen“ tippen oder eine Stunde nachtragen.</p>`}</div>
@@ -1778,7 +1808,7 @@ const tEnd = t => t.to && t.to>t.date ? t.to : t.date;
 function terminHits(t){ const out=[], f=toMin(t.time||"00:00"), u=toMin(t.timeTo||"23:59");
   for(let d=parseD(t.date); iso(d)<=tEnd(t); d=addDays(d,1)) blocksFor(iso(d)).forEach(b=>{ if(t.gid && b.gid!==t.gid) return; if(toMin(b.from)<u && toMin(b.to)>f) out.push(b); });
   return out; }
-function applyTerminCancel(t){ t.cancelled=[]; if(!t.cancel) return; terminHits(t).forEach(b=>{ if(!isCancelled(b)){ shiftPlan(b.gid, b.key, true); t.cancelled.push({gid:b.gid, key:b.key}); } }); }
+function applyTerminCancel(t){ t.cancelled=[]; if(!t.cancel) return; terminHits(t).forEach(b=>{ if(!isCancelled(b)){ shiftPlan(b.gid, b.key, true, t.title); t.cancelled.push({gid:b.gid, key:b.key}); } }); }
 function undoTerminCancel(t){ (t.cancelled||[]).slice().reverse().forEach(x=>{ if(planOf(x.gid)[x.key]?.cancelled) shiftPlan(x.gid, x.key, false); }); t.cancelled=[]; }
 const tTime = t => t.time ? `${t.time}${t.timeTo?"–"+t.timeTo:""} Uhr` : "ganztägig";
 const tDate = t => `${WD[parseD(t.date).getDay()]} ${fmtDate(t.date)}${t.to && t.to>t.date?` – ${WD[parseD(t.to).getDay()]} ${fmtDate(t.to)}`:""}`;
@@ -1940,7 +1970,7 @@ function renderPlan(app){
     const e=pl[b.key]||{}, cx=e.cancelled, ex=examOn(gid,b.date), inp=(k,ph)=>`<input data-pl="${b.key}" data-pk="${k}" value="${esc(e[k]||"")}" placeholder="${ph}">`;
     rows+=`<tr class="${cx?"cx":""} ${b.date===t?"todayRow":""}">
       <td><b>${WD[parseD(b.date).getDay()]} ${fmtDate(b.date).slice(0,6)}</b><br><span class="hint">${slotLabel(b)}${b.room?" · "+esc(b.room):""}</span>${(ckAt[b.key]||[]).map(cl=>`<br><button class="tag ck warn" data-ckopen="${gid}|${cl.id}">☑ ${esc(cl.title)} fällig</button>`).join("")}</td>
-      <td>${cx?`<span class="tag warn">fällt aus</span>`:inp("topic","Thema")}${vhOf(gid).filter(v=>v.date===b.date&&klassOf(gid)?.students[v.sid]).map(v=>`<button class="tag vhtag" data-vhedit="${v.id}" style="margin-top:4px">${v.held?"✓":"📖"} ${esc(v.kind)} ${esc(klassOf(gid).students[v.sid])}${v.topic?": "+esc(v.topic):""}</button>`).join("")}${ex.map(x=>`<span class="tag now" style="margin-top:4px;display:inline-block">${esc(x.kind)}</span>`).join("")}</td>
+      <td>${cx?`<button class="tag warn cxtag" data-cxedit="${b.key}" title="Grund eintragen oder ändern">fällt aus${e.reason?": "+esc(e.reason):" · Grund eintragen"}</button>`:inp("topic","Thema")}${vhOf(gid).filter(v=>v.date===b.date&&klassOf(gid)?.students[v.sid]).map(v=>`<button class="tag vhtag" data-vhedit="${v.id}" style="margin-top:4px">${v.held?"✓":"📖"} ${esc(v.kind)} ${esc(klassOf(gid).students[v.sid])}${v.topic?": "+esc(v.topic):""}</button>`).join("")}${ex.map(x=>`<span class="tag now" style="margin-top:4px;display:inline-block">${esc(x.kind)}</span>`).join("")}</td>
       <td>${cx?"":inp("hw","Hausaufgaben (fällig)")}</td>
       <td>${cx?"":inp("note","Bemerkung")}</td>
       <td><button class="btn small ${cx?"":"danger"}" data-act="${cx?"uncancel":"cancel"}" data-key="${b.key}">${cx?"Findet statt":"Fällt aus"}</button></td></tr>`;
@@ -2707,6 +2737,7 @@ document.addEventListener("click", e=>{
   if(d.step!==undefined){ state.step=+d.step; state.pendingDel=null; render(); return; }
   if(d.open){ const [gid,...r]=d.open.split("|"); return openCtx(gid, r.join("|"), "lesson"); }
   if(d.book){ return openGroup(d.book); }
+  if(d.cxedit && state.cur){ return dialogCancel(state.cur.gid, d.cxedit, true); }
   if(d.lnach){ const [g,ds,key]=d.lnach.split("|"); return dialogLessonEdit(g, {date:ds, key}); }
   if(d.lskip){ const [g,ds,key]=d.lskip.split("|"); skipOf(g).push(ds+"|"+key); saveBag("lskip.",g); render(); toast("Stunde wird nicht erfasst"); return; }
   if(d.ledit && state.cur){ return dialogLessonEdit(state.cur.gid, {id:d.ledit}); }
@@ -2784,7 +2815,8 @@ document.addEventListener("click", e=>{
     case "examEdit": state.examEdit=d.id; render(); window.scrollTo(0,0); return;
     case "examCancel": state.examEdit=null; render(); return;
     case "examDel": { if(state.pendingDel!==d.id){ state.pendingDel=d.id; render(); return; } state.pendingDel=null; state.bags.exams=examsAll().filter(e=>e.id!==d.id); saveBag("exams",""); if(state.examEdit===d.id) state.examEdit=null; render(); toast("Arbeit gelöscht"); return; }
-    case "cancel": case "uncancel": shiftPlan(state.cur.gid, d.key, d.act==="cancel"); render(); toast(d.act==="cancel"?"Stunde fällt aus – Planung verschoben":"Stunde findet statt – Planung zurückgeschoben"); return;
+    case "cancel": return dialogCancel(state.cur.gid, d.key, false);
+    case "uncancel": shiftPlan(state.cur.gid, d.key, false); render(); toast(d.act==="cancel"?"Stunde fällt aus – Planung verschoben":"Stunde findet statt – Planung zurückgeschoben"); return;
     case "orphanDel": delete planOf(state.cur.gid)[d.key]; saveBag("plan.",state.cur.gid); render(); return;
     case "orphanSort": { const gid=state.cur.gid, pl=planOf(gid), all=groupBlocks(gid,c.start,c.end), keys=new Set(all.map(b=>b.key));
       const orph=Object.keys(pl).filter(k=>!keys.has(k) && hasPlan(pl[k])).sort(); let n=0;
