@@ -404,6 +404,7 @@ td.fehl{white-space:nowrap}
 .mstep.p{background:var(--plus-bg);color:var(--plus)} .mstep.o{background:var(--mid-bg);color:var(--mid)} .mstep.m{background:var(--minus-bg);color:var(--minus)}
 .mstep b{min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
 .mstep button{border:0;background:var(--surface);color:inherit;border-radius:6px;width:34px;height:34px;font-size:20px;font-weight:800;cursor:pointer}
+.tShiftBox{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin:-4px 0 6px 28px}
 </style>
 </head>
 <body class="locked">
@@ -875,15 +876,23 @@ function missingCardHTML(gid){
 }
 /* Gehaltene Stunden im Zeitraum (Basis für Fehlstunden in %): Stunden laut Stundenplan bis jetzt – auch ohne Eintrag –,
    ohne ausgefallene und „nicht erfassen“; dazu erfasste Stunden außerhalb des Stundenplans (z. B. Vertretung) */
+/* Länge einer gespeicherten Stunde in Unterrichtsstunden (Doppelstunde = 2) */
+function lessonLen(l){
+  const b=l.key && blocksFor(l.date).find(b=>b.key===l.key); if(b) return b.iTo-b.iFrom+1;
+  const m=/^(\d+)\.–(\d+)\./.exec(l.slot||""); return m ? Math.max(1, m[2]-m[1]+1) : 1;
+}
 function heldCount(gid, from, to){
   const c=state.cfg, t=today(), now=nowMin(), a=from&&from>c.start?from:c.start, e0=to&&to<c.end?to:c.end, e=e0<t?e0:t, skip=skipOf(gid);
   if(a>e) return 0;
-  const counted=new Set();
-  groupBlocks(gid,a,e).forEach(b=>{ if(isCancelled(b) || skip.includes(b.date+"|"+b.key) || (b.date===t && toMin(b.to)>now)) return; counted.add(b.key); });
-  let extra=0; const byDate={};
-  lessonsOf(gid).forEach(l=>{ if(l.date>=a && l.date<=e) byDate[l.date]=(byDate[l.date]||0)+1; });
-  Object.entries(byDate).forEach(([ds,n])=>{ const m=[...recordedKeys(gid,ds)].filter(k=>counted.has(k)).length; extra+=Math.max(0,n-m); });
-  return counted.size+extra;
+  const counted=new Map();
+  groupBlocks(gid,a,e).forEach(b=>{ if(isCancelled(b) || skip.includes(b.date+"|"+b.key) || (b.date===t && toMin(b.to)>now)) return; counted.set(b.key, b.iTo-b.iFrom+1); });
+  let sum=0; counted.forEach(n=>sum+=n);
+  /* zusätzlich erfasste Stunden außerhalb des Stundenplans */
+  const byDate={};
+  lessonsOf(gid).forEach(l=>{ if(l.date>=a && l.date<=e) (byDate[l.date] ||= []).push(l); });
+  Object.entries(byDate).forEach(([ds,ls])=>{ const m=[...recordedKeys(gid,ds)].filter(k=>counted.has(k)).length;
+    if(ls.length>m) ls.filter(l=>!(l.key && counted.has(l.key))).sort((x,y)=>lessonLen(y)-lessonLen(x)).slice(0, ls.length-m).forEach(l=>sum+=lessonLen(l)); });
+  return sum;
 }
 const pctFmt = (n, of) => { if(!of) return ""; const v=n/of*100; return v>0 && v<1 ? "<1 %" : Math.round(v)+" %"; };
 /* Kopfzeile: Unterreiter der Lerngruppe */
@@ -1257,13 +1266,13 @@ function aggregate(k, lessons){
   const ensure=(sid,name)=>rows[sid] ||= {sid,name,p:0,o:0,m:0,present:0,abs:0,late:0,lessons:[]};
   Object.entries(k.students).forEach(([sid,n])=>ensure(sid,n));
   lessons.forEach(l=>{
-    const absent=new Set(l.absent||[]), late=new Set(l.late||[]);
+    const absent=new Set(l.absent||[]), late=new Set(l.late||[]), len=lessonLen(l);
     const ids=new Set([...Object.keys(l.counts||{}), ...Object.keys(l.names||{}), ...absent, ...late]);
     ids.forEach(sid=>{
       const r=ensure(sid, k.students[sid] || (l.names||{})[sid] || "?");
       const v=(l.counts||{})[sid]||{};
       K.forEach(x=>r[x]+=v[x]||0);
-      if(!absent.has(sid)) r.present++; else r.abs++;
+      if(!absent.has(sid)) r.present++; else r.abs+=len;
       if(late.has(sid) && !absent.has(sid)) r.late++;
       r.lessons.push({date:l.date, topic:l.topic, abs:absent.has(sid), late:late.has(sid)&&!absent.has(sid), p:v.p||0, o:v.o||0, m:v.m||0});
     });
@@ -1285,7 +1294,7 @@ function renderStats(app){
   app.innerHTML=`
     <div class="lessonbar">
       <div><div class="h1">${esc(glabel(gid))} · Mitarbeit</div>
-        <div class="status"><b>${ls.length}</b> gespeicherte Stunden im Zeitraum · <b>${held}</b> gehaltene Stunden laut Stundenplan (Basis für Fehlstd in %, ohne ausgefallene) · Die laufende Stunde zählt erst nach „Stunde abschließen“.</div></div>
+        <div class="status"><b>${ls.length}</b> gespeicherte Stunden im Zeitraum · <b>${held}</b> gehaltene Unterrichtsstunden laut Stundenplan (Basis für Fehlstd in %, ohne ausgefallene; Doppelstunde = 2) · Die laufende Stunde zählt erst nach „Stunde abschließen“.</div></div>
       <div class="spacer"></div>
       <label class="field">Von<input type="date" id="fFrom" value="${state.from}"></label>
       <label class="field">Bis<input type="date" id="fTo" value="${state.to}"></label>
@@ -1851,7 +1860,12 @@ const tEnd = t => t.to && t.to>t.date ? t.to : t.date;
 function terminHits(t){ const out=[], f=toMin(t.time||"00:00"), u=toMin(t.timeTo||"23:59");
   for(let d=parseD(t.date); iso(d)<=tEnd(t); d=addDays(d,1)) blocksFor(iso(d)).forEach(b=>{ if(t.gid && b.gid!==t.gid) return; if(toMin(b.from)<u && toMin(b.to)>f) out.push(b); });
   return out; }
-function applyTerminCancel(t){ t.cancelled=[]; if(!t.cancel) return; terminHits(t).forEach(b=>{ if(!isCancelled(b)){ shiftPlan(b.gid, b.key, true, t.title); t.cancelled.push({gid:b.gid, key:b.key}); } }); }
+function applyTerminCancel(t){ t.cancelled=[]; if(!t.cancel) return; const touched=new Set();
+  terminHits(t).forEach(b=>{ if(isCancelled(b)) return;
+    if(t.noShift){ const pl=planOf(b.gid); pl[b.key]={...(pl[b.key]||{}), cancelled:true, noShift:true}; if(t.title) pl[b.key].reason=t.title; touched.add(b.gid); }
+    else shiftPlan(b.gid, b.key, true, t.title);
+    t.cancelled.push({gid:b.gid, key:b.key}); });
+  touched.forEach(g=>saveBag("plan.", g)); }
 function undoTerminCancel(t){ (t.cancelled||[]).slice().reverse().forEach(x=>{ const e=planOf(x.gid)[x.key]; if(e?.cancelled){ if(e.noShift){ delete e.cancelled; delete e.reason; delete e.noShift; if(!hasPlan(e)) delete planOf(x.gid)[x.key]; saveBag("plan.",x.gid); } else shiftPlan(x.gid, x.key, false); } }); t.cancelled=[]; }
 const tTime = t => t.time ? `${t.time}${t.timeTo?"–"+t.timeTo:""} Uhr` : "ganztägig";
 const tDate = t => `${WD[parseD(t.date).getDay()]} ${fmtDate(t.date)}${t.to && t.to>t.date?` – ${WD[parseD(t.to).getDay()]} ${fmtDate(t.to)}`:""}`;
@@ -1890,11 +1904,15 @@ function dialogTermin(id){
     <div class="row"><label class="field">Uhrzeit von (optional)<input type="time" id="tTime" value="${x?.time||""}"></label><label class="field">bis<input type="time" id="tTimeTo" value="${x?.timeTo||""}"></label></div>
     <label class="field">Lerngruppe (optional)<select id="tGid"><option value="">— alle / keine —</option>${gs.map(g=>`<option value="${g.id}" ${x?.gid===g.id?"selected":""}>${esc(glabel(g.id))}</option>`).join("")}</select></label>
     <label class="field">Notiz<textarea id="tNote" rows="2">${esc(x?.note||"")}</textarea></label>
-    <label class="check"><input type="checkbox" id="tCancel" ${x?.cancel?"checked":""}> Unterricht fällt aus <span class="hint">(betroffene Stunden – bei gewählter Lerngruppe nur deren – werden auf „fällt aus“ gesetzt, die Planung rückt nach)</span></label>
+    <label class="check"><input type="checkbox" id="tCancel" ${x?.cancel?"checked":""}> Unterricht fällt aus <span class="hint">(betroffene Stunden – bei gewählter Lerngruppe nur deren – werden auf „fällt aus“ gesetzt, der Titel gilt als Grund)</span></label>
+    <div class="tShiftBox" id="tShiftBox" ${x?.cancel?"":"hidden"}><span class="hint">Unterrichtsplanung:</span>
+      <label class="check"><input type="radio" name="tShift" id="tShiftYes" ${x?.cancel && x.noShift?"":"checked"}> um eine Stunde verschieben</label>
+      <label class="check"><input type="radio" name="tShift" id="tShiftNo" ${x?.cancel && x.noShift?"checked":""}> nur ausfallen lassen (Planung bleibt)</label></div>
     <p class="hint" id="tHits"></p><p class="err" id="tErr"></p>
     <div class="actions">${x?`<button type="button" class="btn danger" id="tDel">Löschen</button>`:""}<span class="spacer"></span><button type="button" class="btn" id="tCancelBtn">Abbrechen</button><button class="btn primary">Speichern</button></div></form></div>`;
-  const read=()=>({title:$("#tTitle").value.trim(), date:$("#tDate").value, to:$("#tTo").value, time:$("#tTime").value, timeTo:$("#tTimeTo").value, gid:$("#tGid").value, note:$("#tNote").value.trim(), cancel:$("#tCancel").checked});
+  const read=()=>({title:$("#tTitle").value.trim(), date:$("#tDate").value, to:$("#tTo").value, time:$("#tTime").value, timeTo:$("#tTimeTo").value, gid:$("#tGid").value, note:$("#tNote").value.trim(), cancel:$("#tCancel").checked, noShift:$("#tCancel").checked && $("#tShiftNo").checked});
   const hits=()=>{ const r=read(); if(!r.cancel||!r.date){ $("#tHits").textContent=""; return; } const n=terminHits(r).filter(b=>!isCancelled(b) || x?.cancelled?.some(c=>c.key===b.key&&c.gid===b.gid)).length; $("#tHits").textContent=`Betroffen: ${n} Unterrichtsstunde${n===1?"":"n"}.`; };
+  $("#tCancel").addEventListener("change",()=>{ $("#tShiftBox").hidden=!$("#tCancel").checked; });
   $$("#dlgTermin input, #dlgTermin select").forEach(e=>e.addEventListener("change",hits)); hits();
   $("#tCancelBtn").onclick=closeDialog;
   if(x){ let armed=false; $("#tDel").onclick=e=>{ if(!armed){ armed=true; e.target.textContent="Wirklich löschen?"; return; } undoTerminCancel(x); state.bags["termine"]=all.filter(t=>t!==x); saveTermine(); closeDialog(); render(); toast("Termin gelöscht"); }; }
