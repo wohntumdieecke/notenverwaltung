@@ -395,6 +395,15 @@ td.fehl{white-space:nowrap}
 .room.fix .rate{position:relative;outline:2px dashed currentColor;outline-offset:-2px}
 .room.fix .rate::after{content:"−1";position:absolute;top:-7px;right:-5px;font-size:10px;font-weight:800;background:var(--surface);color:var(--minus);border:1px solid var(--minus);border-radius:6px;padding:1px 3px}
 .fixbar{border-color:var(--minus)}
+.mkfix{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--surface)}
+.mkfix summary{cursor:pointer}
+.mtab{display:grid;gap:6px;margin-top:10px;max-height:46vh;overflow:auto}
+.mrow{display:grid;grid-template-columns:minmax(120px,1fr) repeat(3,auto);gap:8px;align-items:center}
+.mrow.isabs .mn{text-decoration:line-through;opacity:.6}
+.mstep{display:inline-flex;align-items:center;gap:4px;border-radius:8px;padding:2px}
+.mstep.p{background:var(--plus-bg);color:var(--plus)} .mstep.o{background:var(--mid-bg);color:var(--mid)} .mstep.m{background:var(--minus-bg);color:var(--minus)}
+.mstep b{min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
+.mstep button{border:0;background:var(--surface);color:inherit;border-radius:6px;width:34px;height:34px;font-size:20px;font-weight:800;cursor:pointer}
 </style>
 </head>
 <body class="locked">
@@ -960,7 +969,8 @@ function applyDayToPlan(p){
 /* Stunde nachtragen / bearbeiten */
 function dialogLessonEdit(gid, o){
   const k=klassOf(gid), cid=G(gid).classId, l=o.id?lessonsOf(gid).find(x=>x.id===o.id):null; if(o.id && !l) return;
-  const st={date:l?.date||o.date||today(), key:l?(l.key||""):(o.key||null), abs:new Set(l?.absent||[]), late:new Set(l?.late||[]), topic:l?l.topic:null, day:false};
+  const st={date:l?.date||o.date||today(), key:l?(l.key||""):(o.key||null), abs:new Set(l?.absent||[]), late:new Set(l?.late||[]), topic:l?l.topic:null, day:false, counts:JSON.parse(JSON.stringify(l?.counts||{})), mOpen:false};
+  const mSum=()=>{ const t={p:0,o:0,m:0}; Object.values(st.counts).forEach(v=>K.forEach(x=>t[x]+=v[x]||0)); return `${t.p+t.o+t.m} Beiträge (+${t.p} · o${t.o} · –${t.m})`; };
   if(!l) (dayAbsOf(cid)[st.date]||[]).forEach(s=>{ if(k.students[s]) st.abs.add(s); });
   if(l && !l.key && l.slot){ const b=blocksFor(l.date).find(b=>b.gid===gid && slotLabel(b)===l.slot); if(b) st.key=b.key; }
   const studs=Object.entries(k.students).sort((a,b)=>byName(a[1],b[1])), n=l?Object.values(l.counts||{}).reduce((a,v)=>a+(v.p||0)+(v.o||0)+(v.m||0),0):0;
@@ -981,7 +991,8 @@ function dialogLessonEdit(gid, o){
       <div class="field">Anwesenheit <span class="hint">· Name antippen: anwesend → abwesend → verspätet</span></div>
       <div class="attgrid">${studs.map(([sid])=>`<button type="button" class="att ${attState(sid)}" data-att="${sid}">${attHTML(sid)}</button>`).join("")||`<p class="hint">Die Klasse hat noch keine Schüler.</p>`}</div>
       <label class="check"><input type="checkbox" id="lgDay" ${st.day?"checked":""}> Abwesende für den <b>ganzen Tag</b> eintragen (alle deine Stunden mit ${esc(k.name)} am ${fmtDate(st.date)})</label>
-      ${l&&n?`<p class="hint">Die ${n} Beiträge aus dem Unterricht bleiben unverändert.</p>`:""}
+      ${l?`<details class="mkfix" id="lgM" ${st.mOpen?"open":""}><summary><b>Mitarbeit korrigieren</b> · <span id="lgMsum">${mSum()}</span></summary>
+        <div class="mtab">${studs.map(([sid,nm])=>`<div class="mrow ${st.abs.has(sid)?"isabs":""}"><span class="mn">${esc(nm)}</span>${K.map(x=>`<span class="mstep ${x}"><button type="button" data-mdec="${sid}|${x}" aria-label="${esc(nm)} ${SYM[x]} minus 1">−</button><b><span class="sym">${SYM[x]}</span> <span id="mc_${sid}_${x}">${st.counts[sid]?.[x]||0}</span></b><button type="button" data-minc="${sid}|${x}" aria-label="${esc(nm)} ${SYM[x]} plus 1">+</button></span>`).join("")}</div>`).join("")}</div></details>`:""}
       <p class="err" id="lgErr"></p>
       <div class="actions">${l?`<button type="button" class="btn danger" id="lgDel">Löschen</button>`:""}${!l&&b&&!isCancelled(b)?`<button type="button" class="btn" id="lgCx">Stunde ist ausgefallen …</button>`:""}<span class="spacer"></span>
         <button type="button" class="btn" data-act="closeDlg">Abbrechen</button><button class="btn primary">Speichern</button></div>
@@ -990,6 +1001,10 @@ function dialogLessonEdit(gid, o){
     $("#lgDate").onchange=e=>{ if(!e.target.value) return; st.date=e.target.value; st.key=null; if(!l && st.topic===null){} draw(); };
     $("#lgKey").onchange=e=>{ st.key=e.target.value; draw(); };
     $("#lgDay").onchange=e=>{ st.day=e.target.checked; };
+    if($("#lgM")) $("#lgM").ontoggle=e=>{ st.mOpen=e.target.open; };
+    $$("[data-minc],[data-mdec]").forEach(btn=>btn.onclick=()=>{ const [sid,x]=(btn.dataset.minc||btn.dataset.mdec).split("|"), v=(st.counts[sid] ||= {p:0,o:0,m:0});
+      if(btn.dataset.minc) v[x]=(v[x]||0)+1; else if(v[x]>0) v[x]--; else return;
+      $("#mc_"+sid+"_"+x).textContent=v[x]; $("#lgMsum").textContent=mSum(); });
     if($("#lgCx")) $("#lgCx").onclick=()=>dialogCancel(gid, b.key, false);
     $$("[data-att]").forEach(btn=>btn.onclick=()=>{ const s=btn.dataset.att;
       if(st.abs.has(s)){ st.abs.delete(s); st.late.add(s); } else if(st.late.has(s)) st.late.delete(s); else st.abs.add(s);
@@ -1004,6 +1019,7 @@ function dialogLessonEdit(gid, o){
       rec.date=st.date; rec.key=st.key||""; rec.slot=b?slotLabel(b):(l&&!st.key?l.slot||"":""); rec.room=b?b.room:(l?l.room:(state.cur?.room||""));
       rec.topic=tp; rec.absent=[...st.abs]; rec.late=[...st.late].filter(s=>!st.abs.has(s));
       rec.names=Object.assign({}, rec.names||{}, k.students);
+      if(l){ const c={}; Object.entries(st.counts).forEach(([sid,v])=>{ if((v.p||0)+(v.o||0)+(v.m||0)) c[sid]={p:v.p||0,o:v.o||0,m:v.m||0}; }); rec.counts=c; }
       if(!l) lessonsOf(gid).push(rec);
       saveLessons(gid);
       if(b && tp && tp!==(planOf(gid)[b.key]?.topic||"")){ entryFor(gid,b.key).topic=tp; saveBag("plan.",gid); }
