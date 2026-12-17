@@ -392,6 +392,9 @@ td.fehl{white-space:nowrap}
 .cxrow{opacity:.85;background:var(--mid-bg)}
 .cxChoice{display:grid;gap:8px;margin-top:8px}
 .fehl .pct{font-weight:600;color:var(--minus)}
+.room.fix .rate{position:relative;outline:2px dashed currentColor;outline-offset:-2px}
+.room.fix .rate::after{content:"−1";position:absolute;top:-7px;right:-5px;font-size:10px;font-weight:800;background:var(--surface);color:var(--minus);border:1px solid var(--minus);border-radius:6px;padding:1px 3px}
+.fixbar{border-color:var(--minus)}
 </style>
 </head>
 <body class="locked">
@@ -736,6 +739,7 @@ const TABS={today:"tabToday",exams:"tabExams",book:"tabBook"};
 function render(){
   if(!state.ready) return;
   if(state.cur && !activeGroups().some(g=>g.id===state.cur.gid)) state.cur=null;
+  if(state.view!=="lesson") state.fix=false;
   renderHeader();
   const app=$("#app");
   if(state.view==="setup") return renderSetup(app);
@@ -1176,17 +1180,19 @@ function renderLesson(app){
       <button class="btn" data-act="checks">Checklisten (${activeChecks(p.gid).length})</button>
       <button class="btn" data-act="vorhaben">Vorhaben (${vhCount(p.gid)})</button>
       <button class="btn" data-act="matForgot">Material vergessen</button>
-      <button class="btn" data-act="undo" ${state.undo.length?"":"disabled"}>↶ Rückgängig</button>
+      <button class="btn" data-act="undo" ${p.undo?.length?"":"disabled"}>↶ Rückgängig</button>
+      <button class="btn ${state.fix?"primary":""}" data-act="fixMode">${state.fix?"✓ Korrektur beenden":"✎ Korrigieren"}</button>
       <button class="btn primary ${over?"pulse":""}" data-act="endLesson">${over?"Stunde ist um – abschließen":"Stunde abschließen"}</button>
     </div>
     ${strip}
+    ${state.fix?`<div class="notice warn fixbar"><span><b>Korrekturmodus:</b> Tippen auf +, o oder – zieht dort 1 ab. Danach „Fertig“ tippen.</span><button class="btn small primary" data-act="fixMode">Fertig</button></div>`:""}
     ${ckm?`<div class="notice ckbar"><span><b>Abhaken im Sitzplan:</b> ${esc(ckm.title)} · ${ckDone(p.gid,ckm)}/${ckSids(p.gid,ckm).length} erledigt – Schüler antippen setzt oder entfernt den Haken.</span><button class="btn small" data-ckopen="${p.gid}|${ckm.id}">Liste</button><button class="btn small primary" data-act="ckModeEnd">Fertig</button></div>`:""}
-    <section class="room" aria-label="Sitzplan">${Object.keys(k.students).length?seatGridHTML(p,k,ckm?"check":"lesson"):`<p class="hint">Die Klasse ${esc(k.name)} hat noch keine Schüler. Trage sie unter „Sitzplan“ ein.</p>`}</section>`;
+    <section class="room ${state.fix&&!ckm?"fix":""}" aria-label="Sitzplan">${Object.keys(k.students).length?seatGridHTML(p,k,ckm?"check":"lesson"):`<p class="hint">Die Klasse ${esc(k.name)} hat noch keine Schüler. Trage sie unter „Sitzplan“ ein.</p>`}</section>`;
 }
 function updateLessonBar(){
   const t=sumCurrent(P()), tally=$(".tally"); if(!tally) return;
   tally.innerHTML=`<span class="chip p">+ ${t.p}</span><span class="chip o">o ${t.o}</span><span class="chip m">– ${t.m}</span>`;
-  const u=$('[data-act="undo"]'); if(u) u.disabled=!state.undo.length;
+  const u=$('[data-act="undo"]'); if(u) u.disabled=!(P()?.undo?.length);
 }
 
 /* Sitzplan bearbeiten */
@@ -2348,7 +2354,7 @@ function dialogEndLesson(){
     if(!gradedIn(p.gid, monthOf(date))) dialogGrades(p.gid, {date, fromEnd:true});
   };
 }
-function resetPlan(p){ p.current={}; p.absent={}; p.late={}; state.undo=[]; persist(true); render(); }
+function resetPlan(p){ p.current={}; p.absent={}; p.late={}; p.undo=[]; state.undo=[]; state.fix=false; persist(true); render(); }
 /* Stundenbeginn: Thema, Bemerkung, Klassenarbeits-Erinnerung, Hausaufgaben, Material */
 function startCheck(){
   if(state.view!=="lesson" || $("#layer").innerHTML) return;
@@ -2776,8 +2782,9 @@ document.addEventListener("click", e=>{
   const p=state.cur && state.view!=="setup" ? P() : null;
   if(d.rate && p){
     const sid=d.sid, k=d.rate;
-    const v=(p.current[sid] ||= {p:0,o:0,m:0}); v[k]=(v[k]||0)+1;
-    state.undo.push({pid:p.id,sid,k}); if(state.undo.length>100) state.undo.shift();
+    const v=(p.current[sid] ||= {p:0,o:0,m:0});
+    if(state.fix){ if(!v[k]){ toast("Hier ist nichts abzuziehen"); return; } v[k]--; }
+    else { v[k]=(v[k]||0)+1; (p.undo ||= []).push({sid,k}); if(p.undo.length>100) p.undo.shift(); }
     t.querySelector(".n").textContent=v[k];
     t.classList.add("flash"); setTimeout(()=>t.classList.remove("flash"),180);
     p.updated=new Date().toISOString(); updateLessonBar(); persist(); return;
@@ -2814,7 +2821,8 @@ document.addEventListener("click", e=>{
     case "backupNow": return doBackup();
     case "closeDlg": closeDialog(); render(); return;
     case "openStep": state.view="setup"; state.step=+d.n; render(); return;
-    case "undo": { const u=state.undo.pop(); const x=u&&state.plans[u.pid]; if(x){ const v=x.current[u.sid]; if(v&&v[u.k]) v[u.k]--; persist(); render(); } return; }
+    case "undo": { const x=P(), u=x?.undo?.pop(); if(u){ const v=x.current[u.sid]; if(v&&v[u.k]) v[u.k]--; persist(); render(); } return; }
+    case "fixMode": state.fix=!state.fix; render(); return;
     case "endLesson": return dialogEndLesson();
     case "copyPlan": return dialogCopyPlan(null);
     case "copyPick": return dialogCopyPlan(d.id);
